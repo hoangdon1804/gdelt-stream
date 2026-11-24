@@ -1,0 +1,16 @@
+# kubectl delete job gdelt-replay -n gdelt --ignore-not-found; kubectl apply -f k8s/jobs/replay.yaml
+# --speedup 900 = 1 file/s; use --rate N for fixed rec/s throughput tests.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: gdelt-replay, namespace: gdelt}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: producer
+          image: gdelt-ingest:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["gdelt_ingest.producer", "--start", "2026-10-30", "--end", "2026-11-01", "--speedup", "900"]
+          envFrom: [{configMapRef: {name: ingest-env}}]

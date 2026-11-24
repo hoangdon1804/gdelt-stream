@@ -1,0 +1,140 @@
+"""Automated GDELT 2.0 downloader -> immutable raw layer in MinIO.
+
+Usage:
+  python -m gdelt_ingest.downloader backfill --start 2026-11-01 --end 2026-11-08
+  python -m gdelt_ingest.downloader latest          # poll lastupdate.txt once
+  python -m gdelt_ingest.downloader latest --loop   # poll every 15 minutes
+
+Files are downloaded once (skipped if already present), MD5-verified against
+the GDELT master list, and stored write-once under
+``s3://gdelt-raw/{export|mentions}/YYYY/MM/DD/<file>``.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import date, datetime
+
+import requests
+
+from . import config, storage
+
+log = logging.getLogger("downloader")
+KINDS = ("export", "mentions")
+
+
+@dataclass(frozen=True)
+class Entry:
+    size: int
+    md5: str
+    url: str
+
+    @property
+    def fname(self) -> str:
+        return self.url.rsplit("/", 1)[1]
+
+    @property
+    def kind(self) -> str:
+        return self.fname.split(".")[1]
+
+    @property
+    def ts(self) -> str:
+        return self.fname.split(".")[0]
+
+
+def parse_listing(text: str, kinds=KINDS) -> list[Entry]:
+    out = []
+    for line in text.splitlines():
+        p = line.split()
+        if len(p) != 3 or not p[0].isdigit():
+            continue
+        e = Entry(int(p[0]), p[1], p[2].replace("http://", "https://"))
+        if e.kind in kinds and e.fname.endswith(".zip"):
+            out.append(e)
+    return out
+
+
+def filter_range(entries: list[Entry], start: date, end: date) -> list[Entry]:
+    """Entries whose file timestamp falls in [start, end)."""
+    s, e = start.strftime("%Y%m%d000000"), end.strftime("%Y%m%d000000")
+    return sorted((x for x in entries if s <= x.ts < e), key=lambda x: (x.ts, x.kind))
+
+
+def fetch_listing(url: str) -> list[Entry]:
+    r = requests.get(url, timeout=120)
+    r.raise_for_status()
+    return parse_listing(r.text)
+
+
+def ingest_one(mc, entry: Entry, session: requests.Session) -> str:
+    key = storage.raw_key(entry.fname)
+    if storage.exists(mc, config.RAW_BUCKET, key):
+        return "skipped"
+    for attempt in range(1, 4):
+        try:
+            r = session.get(entry.url, timeout=120)
+            r.raise_for_status()
+            body = r.content
+            if hashlib.md5(body).hexdigest() != entry.md5:
+                raise ValueError("md5 mismatch")
+            mc.put_object(config.RAW_BUCKET, key, io.BytesIO(body), len(body),
+                          content_type="application/zip",
+                          metadata={"source-url": entry.url, "md5": entry.md5})
+            return "downloaded"
+        except Exception as exc:  # noqa: BLE001
+            log.warning("%s attempt %d failed: %s", entry.fname, attempt, exc)
+            time.sleep(2 * attempt)
+    return "failed"
+
+
+def run(entries: list[Entry], workers: int = 4) -> dict:
+    mc = storage.client()
+    storage.ensure_raw_bucket(mc)
+    stats = {"downloaded": 0, "skipped": 0, "failed": 0}
+    session = requests.Session()
+    with ThreadPoolExecutor(workers) as ex:
+        for i, res in enumerate(ex.map(lambda e: ingest_one(mc, e, session), entries), 1):
+            stats[res] += 1
+            if i % 50 == 0 or i == len(entries):
+                log.info("progress %d/%d %s", i, len(entries), stats)
+    return stats
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("backfill")
+    b.add_argument("--start", required=True, type=date.fromisoformat)
+    b.add_argument("--end", required=True, type=date.fromisoformat, help="exclusive")
+    b.add_argument("--kinds", default="export,mentions")
+    b.add_argument("--workers", type=int, default=4)
+    l = sub.add_parser("latest")
+    l.add_argument("--loop", action="store_true")
+    a = ap.parse_args()
+
+    if a.cmd == "backfill":
+        kinds = tuple(a.kinds.split(","))
+        entries = [e for e in filter_range(fetch_listing(config.MASTERFILELIST), a.start, a.end)
+                   if e.kind in kinds]
+        log.info("%d files to ingest (%.1f MB compressed)", len(entries),
+                 sum(e.size for e in entries) / 1e6)
+        stats = run(entries, a.workers)
+        log.info("done %s", stats)
+        return 1 if stats["failed"] else 0
+
+    while True:
+        stats = run(fetch_listing(config.LASTUPDATE))
+        log.info("latest %s @ %s", stats, datetime.utcnow().isoformat())
+        if not a.loop:
+            return 1 if stats["failed"] else 0
+        time.sleep(900)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

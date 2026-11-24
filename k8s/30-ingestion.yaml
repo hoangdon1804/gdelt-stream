@@ -1,0 +1,29 @@
+# Ingestion workloads. Build & load the image first (see scripts/build-image.sh).
+# - gdelt-latest : CronJob every 15 min, pulls the newest GDELT files into Bronze.
+# One-off jobs (backfill / replay) live in k8s/jobs/ and are applied on demand.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: gdelt-latest, namespace: gdelt}
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: downloader
+              image: gdelt-ingest:0.1.0
+              imagePullPolicy: IfNotPresent
+              args: ["gdelt_ingest.downloader", "latest"]
+              envFrom: [{configMapRef: {name: ingest-env}}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ingest-env, namespace: gdelt}
+data:
+  MINIO_ENDPOINT: minio.gdelt.svc.cluster.local:9000
+  KAFKA_BOOTSTRAP: kafka.gdelt.svc.cluster.local:9092
+  MINIO_ACCESS_KEY: minioadmin
+  MINIO_SECRET_KEY: change-me-minio

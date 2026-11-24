@@ -1,0 +1,15 @@
+# kubectl apply -f k8s/jobs/backfill.yaml   (edit --start/--end first)
+apiVersion: batch/v1
+kind: Job
+metadata: {name: gdelt-backfill, namespace: gdelt}
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: downloader
+          image: gdelt-ingest:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["gdelt_ingest.downloader", "backfill", "--start", "2026-10-01", "--end", "2026-11-01", "--workers", "8"]
+          envFrom: [{configMapRef: {name: ingest-env}}]

@@ -46,6 +46,10 @@ Console MinIO: `http://<node>:30901`. Đổi mật khẩu mặc định `change-
 ```
 
 ## Chạy thử cục bộ (không phải bản nộp)
+Máy 16 GB: chạy Spark với `--memory 2500m` (ví dụ `docker run -d --memory 2500m --name gdelt-silver ...`) và
+`stream_gold.py --windows 15m`; không chạy `batch_gold.py` song song với 2 job streaming. Thiếu giới hạn này,
+máy có thể treo cứng thay vì chỉ container bị kill (đã xảy ra khi test).
+
 ```bash
 cd dev && docker compose up -d
 for t in gdelt.events gdelt.mentions gdelt.gkg; do

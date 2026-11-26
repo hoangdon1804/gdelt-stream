@@ -2,6 +2,7 @@
 # Deploy the whole platform (idempotent).
 #   Part 1: namespace, MinIO, Kafka (+topics), ingestion
 #   Part 2: Postgres (Iceberg catalog), ClickHouse (serving), Spark streaming apps
+#   Part 3: Grafana dashboards (NodePort 30300)
 # Usage: ./scripts/deploy.sh [part1|all]   (default: all)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,6 +22,6 @@ if [[ $WHAT == all ]]; then
   # init.sql only runs on an empty data dir; re-apply so schema changes land too
   # (all statements are IF NOT EXISTS / CREATE OR REPLACE).
   ./scripts/clickhouse-apply-schema.sh
-  kubectl apply -f k8s/60-spark.yaml
+  kubectl apply -f k8s/60-spark.yaml -f k8s/70-grafana.yaml
 fi
 kubectl -n gdelt get pods -o wide

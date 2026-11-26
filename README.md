@@ -9,16 +9,27 @@ Nền tảng streaming phân tán trên Kubernetes (k3s) để phát hiện sự
 - Dựng cụm & chạy: [docs/cluster-setup.md](docs/cluster-setup.md)
 - Dung lượng & thí nghiệm: [docs/capacity-and-experiments.md](docs/capacity-and-experiments.md)
 - Xử lý streaming, Silver/Gold, serving, ngữ nghĩa xử lý: [docs/processing.md](docs/processing.md)
+- **Báo cáo kỹ thuật (kết quả thí nghiệm):** [docs/report.md](docs/report.md)
 
 | Thư mục | Nội dung |
 |---|---|
 | `ingestion/` | Python: downloader (MD5, bất biến), producer replay vào Kafka, test |
 | `processing/` | Spark: `stream_silver.py`, `stream_gold.py`, `batch_gold.py`, `maintenance.py`, Dockerfile, test |
 | `serving/` | ClickHouse schema + views (`clickhouse/init.sql`), CLI `emerging.py` |
+| `dashboard/` | Grafana image: plugin ClickHouse, datasource, 2 dashboard (sinh từ `build_dashboards.py`) |
+| `experiments/` | `run.py` (4 thí nghiệm hệ thống), `plot.py`, `results/` |
 | `k8s/` | Manifest: MinIO, Kafka, ingestion, Postgres, ClickHouse, Spark; `jobs/` backfill/replay/batch-gold |
 | `infra/` | Script cài k3s server/agent (WireGuard) |
 | `scripts/` | build-image, deploy |
 | `dev/` | docker-compose (Kafka, MinIO, Postgres, ClickHouse) chỉ để test cục bộ; `spark.env` |
 
-Trạng thái: Phần 1 (hạ tầng + ingestion + raw) và Phần 2 (streaming + Silver/Gold + serving) hoàn tất ở mức code
-và kiểm chứng cục bộ; chưa chạy trên cụm thật. Phần 3 (dashboard, thí nghiệm, báo cáo) chưa bắt đầu.
+Trạng thái: cả 3 phần hoàn tất ở mức code; đã chạy trên docker-compose (máy dev) và diễn tập trên K8s (kind 3 node).
+Chưa chạy trên cụm 3 máy thật.
+
+## Chạy nhanh trên 1 máy (dev / demo)
+```bash
+cd dev && docker compose up -d                 # Kafka, MinIO, Postgres, ClickHouse, Grafana
+# Grafana: http://localhost:3000  (xem dashboard không cần đăng nhập; admin/admin để sửa)
+../scripts/demo-live.sh                         # Spark + tải & replay ngày mới nhất
+```
+Chi tiết các bước: [docs/cluster-setup.md](docs/cluster-setup.md) (mục "Chạy thử cục bộ").

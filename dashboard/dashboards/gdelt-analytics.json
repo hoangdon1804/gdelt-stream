@@ -1,0 +1,911 @@
+{
+ "uid": "gdelt-analytics",
+ "title": "GDELT – Global News Analytics",
+ "description": "Phân tích tin tức toàn cầu gần thời gian thực từ GDELT 2.0",
+ "tags": [
+  "gdelt"
+ ],
+ "timezone": "utc",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "refresh": "10s",
+ "time": {
+  "from": "now-3d",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "type": "custom",
+    "name": "window",
+    "label": "Cửa sổ",
+    "query": "15m,1h,24h",
+    "options": [
+     {
+      "text": "15m",
+      "value": "15m",
+      "selected": true
+     },
+     {
+      "text": "1h",
+      "value": "1h",
+      "selected": false
+     },
+     {
+      "text": "24h",
+      "value": "24h",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": "15m",
+     "value": "15m"
+    },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0
+   },
+   {
+    "type": "custom",
+    "name": "min_docs",
+    "label": "Số bài tối thiểu",
+    "query": "3,5,10,20",
+    "options": [
+     {
+      "text": "3",
+      "value": "3",
+      "selected": false
+     },
+     {
+      "text": "5",
+      "value": "5",
+      "selected": true
+     },
+     {
+      "text": "10",
+      "value": "10",
+      "selected": false
+     },
+     {
+      "text": "20",
+      "value": "20",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": "5",
+     "value": "5"
+    },
+    "multi": false,
+    "includeAll": false,
+    "hide": 0
+   },
+   {
+    "type": "custom",
+    "name": "term_type",
+    "label": "Loại term",
+    "query": "theme,person,org",
+    "options": [
+     {
+      "text": "theme",
+      "value": "theme",
+      "selected": false
+     },
+     {
+      "text": "person",
+      "value": "person",
+      "selected": false
+     },
+     {
+      "text": "org",
+      "value": "org",
+      "selected": false
+     }
+    ],
+    "current": {
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "multi": true,
+    "includeAll": true,
+    "hide": 0
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "row",
+   "title": "Tổng quan (theo khoảng thời gian đang chọn, event time)",
+   "id": 1,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "panels": []
+  },
+  {
+   "type": "stat",
+   "title": "Sự kiện (events)",
+   "id": 2,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 0,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT count() FROM gdelt.silver_events FINAL WHERE $__timeFilter(event_time)"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#5794F2"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Bài báo (GKG)",
+   "id": 3,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 5,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT count() FROM gdelt.silver_gkg FINAL WHERE $__timeFilter(event_time)"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#5794F2"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Lượt nhắc (mentions)",
+   "id": 4,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 10,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT count() FROM gdelt.silver_mentions FINAL WHERE $__timeFilter(event_time)"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#5794F2"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Event time mới nhất",
+   "id": 5,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 15,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT toString(max(event_time)) AS newest FROM gdelt.silver_events"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#5794F2"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Latency p95 (15 phút gần nhất)",
+   "id": 6,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "Producer gửi (ingest_ts) → bản ghi xuất hiện trong ClickHouse. Không có dữ liệu nếu 15 phút qua không replay.",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 20,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT quantile(0.95)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p95 FROM gdelt.silver_events WHERE inserted_at > now() - INTERVAL 15 MINUTE"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 30
+       },
+       {
+        "color": "red",
+        "value": 120
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "type": "row",
+   "title": "Sự kiện theo thời gian",
+   "id": 7,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 5
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Số sự kiện mỗi 15 phút theo QuadClass",
+   "id": 8,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT window_start AS time, multiIf(quad_class = 1, '1 Verbal cooperation', quad_class = 2, '2 Material cooperation', quad_class = 3, '3 Verbal conflict', '4 Material conflict') AS quad, sum(events) AS events FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) GROUP BY time, quad ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "stacking": {
+       "mode": "normal"
+      },
+      "fillOpacity": 60,
+      "lineWidth": 1,
+      "drawStyle": "bars",
+      "insertNulls": 1800000
+     },
+     "displayName": "${__field.labels.quad}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Top 6 quốc gia (mỗi 15 phút)",
+   "id": 9,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "Mã quốc gia FIPS 10-4 của GDELT (VM = Việt Nam, US = Mỹ, UK = Anh, CH = Trung Quốc...)",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT window_start AS time, country, sum(events) AS events FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) AND country IN ( SELECT country FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) AND country != '' GROUP BY country ORDER BY sum(events) DESC LIMIT 6) GROUP BY time, country ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 1800000
+     },
+     "displayName": "${__field.labels.country}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "row",
+   "title": "Địa lý",
+   "id": 10,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 14
+   },
+   "panels": []
+  },
+  {
+   "type": "geomap",
+   "title": "Mật độ sự kiện (ActionGeo)",
+   "id": 11,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 12,
+    "w": 16,
+    "x": 0,
+    "y": 15
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT round(action_lat, 1) AS latitude, round(action_lon, 1) AS longitude, count() AS events, any(action_fullname) AS place FROM gdelt.silver_events WHERE $__timeFilter(event_time) AND action_lat IS NOT NULL GROUP BY latitude, longitude ORDER BY events DESC LIMIT 3000"
+    }
+   ],
+   "options": {
+    "view": {
+     "id": "zero",
+     "lat": 20,
+     "lon": 10,
+     "zoom": 1.4
+    },
+    "controls": {
+     "showZoom": true,
+     "mouseWheelZoom": true
+    },
+    "basemap": {
+     "type": "osm-standard",
+     "name": "OpenStreetMap"
+    },
+    "layers": [
+     {
+      "type": "heatmap",
+      "name": "Events",
+      "location": {
+       "mode": "coords",
+       "latitude": "latitude",
+       "longitude": "longitude"
+      },
+      "config": {
+       "weight": {
+        "field": "events",
+        "fixed": 1,
+        "min": 0,
+        "max": 1
+       },
+       "blur": 10,
+       "radius": 9
+      }
+     }
+    ]
+   }
+  },
+  {
+   "type": "table",
+   "title": "Top quốc gia",
+   "id": 12,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 12,
+    "w": 8,
+    "x": 16,
+    "y": 15
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT country, sum(events) AS events, round(avg(avg_tone), 2) AS tone, round(avg(avg_goldstein), 2) AS goldstein FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) AND country != '' GROUP BY country ORDER BY events DESC LIMIT 25"
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "Chủ đề nổi lên & burst (so với baseline lịch sử)",
+   "id": 13,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 27
+   },
+   "panels": []
+  },
+  {
+   "type": "table",
+   "title": "Chủ đề tăng mạnh nhất — cửa sổ ${window} hoàn chỉnh mới nhất",
+   "id": 14,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "z = (docs − mean) / sqrt(std² + 1) so với baseline cùng cỡ cửa sổ (batch_gold). baseline = 0 nghĩa là term mới xuất hiện.",
+   "gridPos": {
+    "h": 12,
+    "w": 12,
+    "x": 0,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT term_type AS type, term, docs, round(baseline_mean, 2) AS baseline, round(z_score, 1) AS z, round(growth_ratio, 1) AS ratio FROM gdelt.v_emerging_terms(ws = '${window}', min_docs = ${min_docs}) WHERE term_type IN (${term_type:singlequote}) LIMIT 30"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "z"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "transparent",
+           "value": null
+          },
+          {
+           "color": "yellow",
+           "value": 3
+          },
+          {
+           "color": "orange",
+           "value": 6
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "table",
+   "title": "Burst theo quốc gia (z ≥ 4)",
+   "id": 15,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 12,
+    "w": 12,
+    "x": 12,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT window_start, country, events, round(baseline_mean, 1) AS baseline, round(z_score, 1) AS z FROM gdelt.v_country_bursts(ws = '${window}', z = 4) WHERE is_burst AND $__timeFilter(window_start) ORDER BY window_start DESC, z_score DESC LIMIT 50"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "z"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "transparent",
+           "value": null
+          },
+          {
+           "color": "yellow",
+           "value": 3
+          },
+          {
+           "color": "orange",
+           "value": 6
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Diễn biến 6 chủ đề nổi lên nhất (docs mỗi 15 phút)",
+   "id": 16,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 9,
+    "w": 24,
+    "x": 0,
+    "y": 40
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT window_start AS time, term, docs FROM gdelt.gold_term_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) AND (term_type, term) IN ( SELECT term_type, term FROM gdelt.v_emerging_terms(ws = '${window}', min_docs = ${min_docs}) WHERE term_type IN (${term_type:singlequote}) LIMIT 6) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 1800000
+     },
+     "displayName": "${__field.labels.term}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "row",
+   "title": "Danh mục sự kiện & truyền thông",
+   "id": 17,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 49
+   },
+   "panels": []
+  },
+  {
+   "type": "barchart",
+   "title": "Phân bố loại sự kiện (CAMEO root)",
+   "id": 18,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 11,
+    "w": 8,
+    "x": 0,
+    "y": 50
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT transform(event_root_code, ['01','02','03','04','05','06','07','08','09','10','11','12','13','14','15','16','17','18','19','20'], ['01 Public statement','02 Appeal','03 Intent to cooperate','04 Consult','05 Diplomatic cooperation','06 Material cooperation','07 Provide aid','08 Yield','09 Investigate','10 Demand','11 Disapprove','12 Reject','13 Threaten','14 Protest','15 Exhibit force','16 Reduce relations','17 Coerce','18 Assault','19 Fight','20 Mass violence'], event_root_code) AS category, sum(events) AS events FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) GROUP BY category ORDER BY category"
+    }
+   ],
+   "options": {
+    "orientation": "horizontal",
+    "showValue": "never",
+    "xTickLabelMaxLength": 30,
+    "legend": {
+     "showLegend": false
+    }
+   }
+  },
+  {
+   "type": "table",
+   "title": "Top chủ đề (themes)",
+   "id": 19,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 11,
+    "w": 8,
+    "x": 8,
+    "y": 50
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT term AS theme, sum(docs) AS docs, round(avg(avg_tone), 2) AS tone FROM gdelt.gold_term_counts FINAL WHERE window_size = '15m' AND term_type = 'theme' AND $__timeFilter(window_start) GROUP BY term ORDER BY docs DESC LIMIT 25"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Top nguồn tin (media attention)",
+   "id": 20,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 11,
+    "w": 8,
+    "x": 16,
+    "y": 50
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT source, sum(mentions) AS mentions, sum(events) AS events, round(avg(avg_doc_tone), 2) AS tone FROM gdelt.gold_source_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) GROUP BY source ORDER BY mentions DESC LIMIT 25"
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "title": "Dashboards",
+   "type": "dashboards",
+   "tags": [
+    "gdelt"
+   ],
+   "asDropdown": false
+  }
+ ]
+}

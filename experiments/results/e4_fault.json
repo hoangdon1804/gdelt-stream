@@ -1,0 +1,15 @@
+{
+ "run": "20261126144035",
+ "rows": [
+  {
+   "kill_after_batch": "10",
+   "rows_before_kill": "164966",
+   "down_s": 5.3,
+   "recovery_to_first_batch_s": 16.2,
+   "first_batch_after_restart": "11",
+   "restart_to_complete_s": 81.3,
+   "exact": true,
+   "checks": "[{\"day\": \"2026-11-23\", \"expected\": 101301, \"final\": 101301, \"row_versions_collapsed\": 0}, {\"day\": \"2026-11-24\", \"expected\": 112458, \"final\": 112458, \"row_versions_collapsed\": 0}, {\"day\": \"2026-11-25\", \"expected\": 116928, \"final\": 116928, \"row_versions_collapsed\": 18}]"
+  }
+ ]
+}

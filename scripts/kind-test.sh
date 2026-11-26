@@ -14,7 +14,8 @@ nodes: [{role: control-plane}, {role: worker}, {role: worker}]
 YAML
 kubectl taint nodes gdelt-control-plane node-role.kubernetes.io/control-plane:NoSchedule- || true
 docker build -t gdelt-ingest:0.2.0 ingestion && docker build -t gdelt-spark:0.1.0 processing
-kind load docker-image --name gdelt gdelt-ingest:0.2.0 gdelt-spark:0.1.0
+docker build -t gdelt-grafana:0.1.0 dashboard
+kind load docker-image --name gdelt gdelt-ingest:0.2.0 gdelt-spark:0.1.0 gdelt-grafana:0.1.0
 ./scripts/deploy.sh all
 kubectl -n gdelt set env sts/kafka KAFKA_HEAP_OPTS="-Xms384m -Xmx384m"   # test-only: smaller heap
 kubectl -n gdelt scale deploy/spark-gold --replicas=0

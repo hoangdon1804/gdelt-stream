@@ -38,12 +38,15 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
 **Bàn giao cho Phần 3:** bảng/view ClickHouse (`gold_*`, `v_emerging_terms`, `v_country_bursts`,
 `v_latency_*`, `stream_progress`), các núm thí nghiệm (bảng cuối `docs/processing.md`).
 
-## Phần 3 — Dashboard, thí nghiệm, báo cáo
-- W9: Grafana (plugin ClickHouse) đọc thẳng `gdelt.*`: live view khi replay, bản đồ (`silver_events` lat/lon),
-  burst panel (`v_country_bursts`), emerging topics (`v_emerging_terms`), latency (`v_latency_*`), throughput (`stream_progress`)
-- W10: thí nghiệm throughput (tăng `--rate`), window size, scale-out (1→2→4 worker)
-- W11: fault injection: kill worker/consumer/broker; đo lost/duplicate, restore checkpoint, recovery time
-- W12: báo cáo kỹ thuật, slide 15–20 phút, demo tái lập, README cuối
+## Phần 3 — Dashboard, thí nghiệm, báo cáo (ĐÃ LÀM)
+- [x] Grafana (image `gdelt-grafana` có sẵn plugin ClickHouse + dashboard): **GDELT – Global News Analytics**
+  (tổng quan, theo thời gian, heatmap địa lý, emerging terms, burst, CAMEO, themes, nguồn tin) và
+  **GDELT – Streaming Pipeline** (rows/s, thời gian batch, Kafka lag, latency, state, rows dropped).
+  Compose: http://localhost:3000 · K8s: `k8s/70-grafana.yaml`, NodePort 30300
+- [x] Demo live: `scripts/demo-live.sh` (replay ngày mới nhất, sự kiện nổi lên xuất hiện trên dashboard)
+- [x] Thí nghiệm tự động `experiments/run.py` (throughput, window, scale, fault) + biểu đồ `experiments/plot.py`
+- [x] Báo cáo kỹ thuật `docs/report.md`
+- [ ] Trên cụm thật: chạy lại thí nghiệm với `EXECUTORS=1/2/4`, kill broker/node; slide 15–20 phút
 
 ## Quy ước làm việc
 - Nhánh `main` luôn chạy được; mỗi người làm trên nhánh `p2/…`, `p3/…`, merge bằng PR.

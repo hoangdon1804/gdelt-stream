@@ -1,0 +1,56 @@
+{
+ "run": "20261126141433",
+ "rows": [
+  {
+   "cores": 1,
+   "input_rows": 1052338,
+   "peak_mem_mb": 2251,
+   "rows_per_s": 7851,
+   "rows": "1052338",
+   "batches": "18",
+   "avg_batch_ms": 17548,
+   "p95_batch_ms": 25299,
+   "max_state_rows": "428543",
+   "max_state_bytes": "117652008",
+   "max_lag": "91679",
+   "first_batch": "2026-11-26 07:34:39.410",
+   "last_batch_end": "2026-11-26 07:36:53.442",
+   "busy_seconds": 134.032,
+   "speedup": 1.0
+  },
+  {
+   "cores": 2,
+   "input_rows": 1052338,
+   "peak_mem_mb": 2360,
+   "rows_per_s": 12421,
+   "rows": "1052338",
+   "batches": "18",
+   "avg_batch_ms": 10916,
+   "p95_batch_ms": 18134,
+   "max_state_rows": "428543",
+   "max_state_bytes": "117662768",
+   "max_lag": "91679",
+   "first_batch": "2026-11-26 07:37:19.226",
+   "last_batch_end": "2026-11-26 07:38:43.950",
+   "busy_seconds": 84.724,
+   "speedup": 1.58
+  },
+  {
+   "cores": 4,
+   "input_rows": 1052338,
+   "peak_mem_mb": 2443,
+   "rows_per_s": 17697,
+   "rows": "1052338",
+   "batches": "18",
+   "avg_batch_ms": 7152,
+   "p95_batch_ms": 12106,
+   "max_state_rows": "428543",
+   "max_state_bytes": "117647520",
+   "max_lag": "91679",
+   "first_batch": "2026-11-26 07:39:08.342",
+   "last_batch_end": "2026-11-26 07:40:07.806",
+   "busy_seconds": 59.464,
+   "speedup": 2.25
+  }
+ ]
+}

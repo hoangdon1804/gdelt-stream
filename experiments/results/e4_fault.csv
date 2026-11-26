@@ -1,0 +1,2 @@
+checks,down_s,exact,first_batch_after_restart,kill_after_batch,recovery_to_first_batch_s,restart_to_complete_s,rows_before_kill
+"[{""day"": ""2026-11-23"", ""expected"": 101301, ""final"": 101301, ""row_versions_collapsed"": 0}, {""day"": ""2026-11-24"", ""expected"": 112458, ""final"": 112458, ""row_versions_collapsed"": 0}, {""day"": ""2026-11-25"", ""expected"": 116928, ""final"": 116928, ""row_versions_collapsed"": 18}]",5.3,True,11,10,16.2,81.3,164966

@@ -1,0 +1,406 @@
+{
+ "uid": "gdelt-pipeline",
+ "title": "GDELT – Streaming Pipeline",
+ "description": "Sức khoẻ pipeline Spark Structured Streaming (từ gdelt.stream_progress)",
+ "tags": [
+  "gdelt"
+ ],
+ "timezone": "utc",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "refresh": "10s",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "templating": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "row",
+   "title": "Thông lượng (mỗi micro-batch, wall-clock time)",
+   "id": 1,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Processed rows/s theo query",
+   "id": 2,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT ts AS time, query_name, processed_rows_per_second AS v FROM gdelt.stream_progress WHERE $__timeFilter(ts) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.query_name}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Input rows/s theo query",
+   "id": 3,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT ts AS time, query_name, input_rows_per_second AS v FROM gdelt.stream_progress WHERE $__timeFilter(ts) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.query_name}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "row",
+   "title": "Độ trễ & backlog",
+   "id": 4,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 9
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Thời gian micro-batch (trigger execution)",
+   "id": 5,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT ts AS time, query_name, trigger_execution_ms / 1000 AS v FROM gdelt.stream_progress WHERE $__timeFilter(ts) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.query_name}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Kafka lag (max offsets behind latest)",
+   "id": 6,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT ts AS time, query_name, max_offsets_behind_latest AS v FROM gdelt.stream_progress WHERE $__timeFilter(ts) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.query_name}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Latency end-to-end Silver (ingest → ClickHouse)",
+   "id": 7,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 18
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT toStartOfMinute(inserted_at) AS time, quantile(0.5)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p50, quantile(0.95)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p95 FROM gdelt.silver_events WHERE $__timeFilter(inserted_at) GROUP BY time ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "insertNulls": 300000
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Độ tươi Gold (bản ghi mới nhất → cửa sổ được cập nhật)",
+   "id": 8,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 18
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT minute AS time, window_size, p95_ms / 1000 AS p95 FROM gdelt.v_latency_gold WHERE $__timeFilter(minute) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.window_size}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "row",
+   "title": "State & dữ liệu trễ",
+   "id": 9,
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 26
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "State rows (RocksDB)",
+   "id": 10,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 27
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT ts AS time, query_name, state_rows AS v FROM gdelt.stream_progress WHERE $__timeFilter(ts) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.query_name}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Rows dropped by watermark (trễ / trùng)",
+   "id": 11,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 27
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 0,
+     "queryType": "timeseries",
+     "rawSql": "SELECT ts AS time, query_name, rows_dropped_by_watermark AS v FROM gdelt.stream_progress WHERE $__timeFilter(ts) ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "insertNulls": 300000
+     },
+     "displayName": "${__field.labels.query_name}"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "table",
+   "title": "Trạng thái mới nhất của từng query",
+   "id": 12,
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clickhouse"
+   },
+   "description": "",
+   "gridPos": {
+    "h": 9,
+    "w": 24,
+    "x": 0,
+    "y": 35
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
+     },
+     "editorType": "sql",
+     "format": 1,
+     "queryType": "table",
+     "rawSql": "SELECT query_name, max(ts) AS last_batch_at, argMax(batch_id, ts) AS batch, round(argMax(processed_rows_per_second, ts)) AS rows_per_s, argMax(trigger_execution_ms, ts) AS batch_ms, argMax(max_offsets_behind_latest, ts) AS lag, argMax(state_rows, ts) AS state_rows, argMax(watermark, ts) AS watermark FROM gdelt.stream_progress GROUP BY query_name ORDER BY query_name"
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "title": "Dashboards",
+   "type": "dashboards",
+   "tags": [
+    "gdelt"
+   ],
+   "asDropdown": false
+  }
+ ]
+}

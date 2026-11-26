@@ -92,8 +92,23 @@ Dữ liệu: 2 ngày thật (23–24/11/2026), 3 loại file, 1.003 triệu bả
 | Latency end-to-end (replay ×900 ≈ 5 k rec/s, **1 máy, 2 core cho 9 query**) | silver p50 ≈ 30 s, p95 ≈ 67 s; gold 15m p50 ≈ 30 s — chỉ để kiểm tra phần đo hoạt động, **phải đo lại trên cụm** |
 | Emerging terms 15:30 ngày 24/11 | `TAX_FNCACT_BURGLARS` z = 33, `SOC_SUSPICIOUSACTIVITY` z = 26, "windsor castle", "norfolk police"… (khớp tin trộm ở Windsor) |
 
-**Chưa kiểm chứng:** chạy Spark ở chế độ k8s (driver client mode + executor pod) trên cụm thật, vì máy dev không có
-cluster. Manifest đã kiểm tra cú pháp; cần chạy thử lần đầu trên cụm (xem bên dưới).
+### Kiểm thử trên Kubernetes (kind 3 node, 2026-11-26)
+Toàn bộ manifest được chạy trên cụm kind 1 control-plane + 2 worker (`scripts/kind-test.sh`), heap Kafka và bộ
+nhớ executor được giảm do máy test có 15 GB RAM:
+| Kiểm tra | Kết quả |
+|---|---|
+| MinIO 3 pod / 3 node, 6 ổ EC:3; Kafka 3 broker / 3 node; topic RF=3, min.isr=2 | ✔ |
+| Job tạo bucket (object lock GOVERNANCE) và tạo topic | ✔ |
+| Job backfill 1 ngày (288 file) → replay ×900 (530 958 bản ghi, 96 s) | ✔ |
+| Spark driver (Deployment) + 2 executor pod trên 2 node khác nhau | ✔ (sau khi sửa 2 lỗi bên dưới) |
+| Silver ClickHouse ngày 24/11: events / mentions / gkg | 112 458 / 301 175 / 111 522, không trùng |
+| **Fault:** kill 1 executor giữa lúc shuffle của Gold | FetchFailed → Spark tính lại stage, K8s tạo executor mới; Σ Gold 15m = 112 458 (không mất, không trùng), xong sau ~40 s |
+| Job `batch-gold` (k8s, 2 executor) → baseline → `v_emerging_terms` | ✔ |
+| CronJob `iceberg-maintenance` | ✔ |
+
+Lỗi chỉ lộ ra khi chạy trên K8s (đã sửa): (1) ENTRYPOINT của image chặn lệnh `executor` mà Spark dùng để
+khởi động pod executor → `submit.sh` chuyển tiếp sang `/opt/entrypoint.sh`; (2) `--py-files` không chép được vào
+WORKDIR chỉ-đọc → bỏ, dùng `PYTHONPATH` trong image.
 
 ## Chạy
 ```bash

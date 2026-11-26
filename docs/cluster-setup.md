@@ -39,6 +39,12 @@ kubectl -n gdelt scale deploy/gdelt-live --replicas=1
 Console MinIO: `http://<node>:30901`. Đổi mật khẩu mặc định `change-me-minio` trong Secret
 `minio-credentials` (`k8s/10-minio.yaml`; các workload khác đọc từ Secret này) trước khi để lộ ra internet.
 
+## Diễn tập trên kind (3 node giả lập, ~6–8 GB RAM)
+```bash
+./scripts/kind-test.sh up     # dựng cụm, deploy phần 1 + 2, backfill + replay 1 ngày
+./scripts/kind-test.sh down
+```
+
 ## Chạy thử cục bộ (không phải bản nộp)
 ```bash
 cd dev && docker compose up -d

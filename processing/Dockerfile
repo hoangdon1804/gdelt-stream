@@ -19,5 +19,5 @@ ENV TZ=UTC PYTHONPATH=/opt/gdelt/jobs PYTHONUNBUFFERED=1
 COPY jobs /opt/gdelt/jobs
 COPY submit.sh /opt/gdelt/submit.sh
 USER 185
-WORKDIR /opt/gdelt
+WORKDIR /opt/spark/work-dir
 ENTRYPOINT ["/opt/gdelt/submit.sh"]

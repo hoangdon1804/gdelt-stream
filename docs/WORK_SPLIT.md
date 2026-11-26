@@ -32,7 +32,8 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
 - [x] Đo latency end-to-end (`ingest_ts` → `inserted_at`/`updated_at`), tiến trình từng micro-batch → `stream_progress`
 - [x] Manifest K8s: Postgres (catalog), ClickHouse, Spark driver/executor, CronJob bảo trì Iceberg, Job batch-gold
 - [x] Kiểm chứng cục bộ: unit test 4/4, đối chiếu Kafka = Silver = Σ Gold, Iceberg không trùng sau restart
-- [ ] **Cần làm trên cụm:** chạy thử Spark ở chế độ k8s lần đầu, backfill → replay lịch sử → `batch-gold`
+- [x] Chạy thử toàn bộ trên K8s (kind 3 node): Spark driver/executor pod, fault test kill executor, batch-gold
+- [ ] **Cần làm trên cụm thật:** backfill → replay lịch sử → `batch-gold`
 
 **Bàn giao cho Phần 3:** bảng/view ClickHouse (`gold_*`, `v_emerging_terms`, `v_country_bursts`,
 `v_latency_*`, `stream_progress`), các núm thí nghiệm (bảng cuối `docs/processing.md`).

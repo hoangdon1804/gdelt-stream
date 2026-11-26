@@ -5,10 +5,17 @@
 # When running on Kubernetes the driver runs in this pod (client mode) and
 # executors are launched as pods (count: EXECUTORS).
 set -euo pipefail
+# Executor/driver pods created by Spark-on-K8s start this image with args
+# "executor" / "driver": hand those to Spark's own entrypoint.
+case "${1:-}" in
+  executor|driver|driver-py|driver-r) exec /opt/entrypoint.sh "$@" ;;
+esac
 JOB=$1; shift
 MASTER=${SPARK_MASTER:-local[*]}
+# Job modules are baked into the image and found via PYTHONPATH on driver and
+# executors (no --py-files shipping needed).
 ARGS=(--master "$MASTER" --conf spark.ui.showConsoleProgress=false
-      --py-files /opt/gdelt/jobs/gdelt_common.py,/opt/gdelt/jobs/stream_gold.py)
+      --conf spark.executorEnv.PYTHONPATH=/opt/gdelt/jobs)
 if [[ $MASTER == k8s://* ]]; then
   ARGS+=(--deploy-mode client
     --conf spark.kubernetes.namespace="${POD_NAMESPACE:-gdelt}"

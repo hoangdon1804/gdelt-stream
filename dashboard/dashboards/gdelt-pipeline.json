@@ -1,7 +1,7 @@
 {
  "uid": "gdelt-pipeline",
  "title": "GDELT – Streaming Pipeline",
- "description": "Sức khoẻ pipeline Spark Structured Streaming (từ gdelt.stream_progress)",
+ "description": "Spark Structured Streaming pipeline health (from gdelt.stream_progress)",
  "tags": [
   "gdelt"
  ],
@@ -20,7 +20,7 @@
  "panels": [
   {
    "type": "row",
-   "title": "Thông lượng (mỗi micro-batch, wall-clock time)",
+   "title": "Throughput (per micro-batch, wall-clock time)",
    "id": 1,
    "collapsed": false,
    "gridPos": {
@@ -33,7 +33,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Processed rows/s theo query",
+   "title": "Processed rows/s by query",
    "id": 2,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -71,7 +71,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Input rows/s theo query",
+   "title": "Input rows/s by query",
    "id": 3,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -109,7 +109,7 @@
   },
   {
    "type": "row",
-   "title": "Độ trễ & backlog",
+   "title": "Latency & backlog",
    "id": 4,
    "collapsed": false,
    "gridPos": {
@@ -122,7 +122,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Thời gian micro-batch (trigger execution)",
+   "title": "Micro-batch duration (trigger execution)",
    "id": 5,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -199,7 +199,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Latency end-to-end Silver (ingest → ClickHouse)",
+   "title": "End-to-end latency, Silver (ingest → ClickHouse)",
    "id": 7,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -237,7 +237,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Độ tươi Gold (bản ghi mới nhất → cửa sổ được cập nhật)",
+   "title": "Gold freshness (newest record → window updated)",
    "id": 8,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -276,7 +276,7 @@
   },
   {
    "type": "row",
-   "title": "State & dữ liệu trễ",
+   "title": "State & late data",
    "id": 9,
    "collapsed": false,
    "gridPos": {
@@ -327,7 +327,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Rows dropped by watermark (trễ / trùng)",
+   "title": "Rows dropped by watermark (late / duplicate)",
    "id": 11,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -365,7 +365,7 @@
   },
   {
    "type": "table",
-   "title": "Trạng thái mới nhất của từng query",
+   "title": "Latest status per query",
    "id": 12,
    "datasource": {
     "type": "grafana-clickhouse-datasource",

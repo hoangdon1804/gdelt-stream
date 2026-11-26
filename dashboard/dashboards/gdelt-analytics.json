@@ -1,7 +1,7 @@
 {
  "uid": "gdelt-analytics",
  "title": "GDELT – Global News Analytics",
- "description": "Phân tích tin tức toàn cầu gần thời gian thực từ GDELT 2.0",
+ "description": "Near-real-time global news analytics from GDELT 2.0",
  "tags": [
   "gdelt"
  ],
@@ -19,7 +19,7 @@
    {
     "type": "custom",
     "name": "window",
-    "label": "Cửa sổ",
+    "label": "Window",
     "query": "15m,1h,24h",
     "options": [
      {
@@ -49,7 +49,7 @@
    {
     "type": "custom",
     "name": "min_docs",
-    "label": "Số bài tối thiểu",
+    "label": "Min docs",
     "query": "3,5,10,20",
     "options": [
      {
@@ -84,7 +84,7 @@
    {
     "type": "custom",
     "name": "term_type",
-    "label": "Loại term",
+    "label": "Term type",
     "query": "theme,person,org",
     "options": [
      {
@@ -120,7 +120,7 @@
  "panels": [
   {
    "type": "row",
-   "title": "Tổng quan (theo khoảng thời gian đang chọn · giờ Việt Nam, UTC+7)",
+   "title": "Overview (selected time range · Vietnam time, UTC+7)",
    "id": 1,
    "collapsed": false,
    "gridPos": {
@@ -133,7 +133,7 @@
   },
   {
    "type": "stat",
-   "title": "Sự kiện (events)",
+   "title": "Events",
    "id": 2,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -182,7 +182,7 @@
   },
   {
    "type": "stat",
-   "title": "Bài báo (GKG)",
+   "title": "Articles (GKG)",
    "id": 3,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -231,7 +231,7 @@
   },
   {
    "type": "stat",
-   "title": "Lượt nhắc (mentions)",
+   "title": "Mentions",
    "id": 4,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -280,13 +280,13 @@
   },
   {
    "type": "stat",
-   "title": "Event time mới nhất (giờ VN)",
+   "title": "Latest event time",
    "id": 5,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
     "uid": "clickhouse"
    },
-   "description": "Mốc 15 phút của file GDELT mới nhất đã vào hệ thống. GDELT công bố 15 phút/lần nên luôn chậm hơn đồng hồ 0–30 phút.",
+   "description": "15-minute timestamp of the newest GDELT file in the system. GDELT publishes every 15 minutes, so this lags the wall clock by 0–30 minutes.",
    "gridPos": {
     "h": 4,
     "w": 5,
@@ -330,13 +330,13 @@
   },
   {
    "type": "stat",
-   "title": "Latency p95 (15 phút gần nhất)",
+   "title": "Latency p95 (last 15 min)",
    "id": 6,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
     "uid": "clickhouse"
    },
-   "description": "Producer gửi (ingest_ts) → bản ghi xuất hiện trong ClickHouse. Không có dữ liệu nếu 15 phút qua không replay.",
+   "description": "95th percentile of producer send (ingest_ts) → record visible in ClickHouse. Empty when no new data arrived in the last 15 minutes.",
    "gridPos": {
     "h": 4,
     "w": 4,
@@ -394,7 +394,7 @@
   },
   {
    "type": "row",
-   "title": "Sự kiện theo thời gian",
+   "title": "Events over time",
    "id": 7,
    "collapsed": false,
    "gridPos": {
@@ -407,7 +407,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Số sự kiện mỗi 15 phút theo QuadClass",
+   "title": "Events per 15 min by QuadClass",
    "id": 8,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -451,13 +451,13 @@
   },
   {
    "type": "timeseries",
-   "title": "Top 6 quốc gia (mỗi 15 phút)",
+   "title": "Top 6 countries (per 15 min)",
    "id": 9,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
     "uid": "clickhouse"
    },
-   "description": "Mã quốc gia FIPS 10-4 của GDELT (VM = Việt Nam, US = Mỹ, UK = Anh, CH = Trung Quốc...)",
+   "description": "GDELT FIPS 10-4 country codes (VM = Vietnam, US = United States, UK = United Kingdom, CH = China...)",
    "gridPos": {
     "h": 8,
     "w": 12,
@@ -489,7 +489,7 @@
   },
   {
    "type": "row",
-   "title": "Địa lý",
+   "title": "Geography",
    "id": 10,
    "collapsed": false,
    "gridPos": {
@@ -502,7 +502,7 @@
   },
   {
    "type": "geomap",
-   "title": "Mật độ sự kiện (ActionGeo)",
+   "title": "Event density (ActionGeo)",
    "id": 11,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -568,7 +568,7 @@
   },
   {
    "type": "table",
-   "title": "Top quốc gia",
+   "title": "Top countries",
    "id": 12,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -614,7 +614,7 @@
   },
   {
    "type": "row",
-   "title": "Chủ đề nổi lên & burst (so với baseline lịch sử)",
+   "title": "Emerging topics & bursts (vs historical baseline)",
    "id": 13,
    "collapsed": false,
    "gridPos": {
@@ -627,13 +627,13 @@
   },
   {
    "type": "table",
-   "title": "Chủ đề tăng mạnh nhất — cửa sổ ${window} hoàn chỉnh mới nhất",
+   "title": "Fastest-rising topics — latest complete ${window} window",
    "id": 14,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
     "uid": "clickhouse"
    },
-   "description": "z = (docs − mean) / sqrt(std² + 1) so với baseline cùng cỡ cửa sổ (batch_gold). baseline = 0 nghĩa là term mới xuất hiện.",
+   "description": "z = (docs − mean) / sqrt(std² + 1) against the baseline for the same window size (batch_gold). baseline = 0 means a newly appearing term.",
    "gridPos": {
     "h": 12,
     "w": 12,
@@ -723,7 +723,7 @@
   },
   {
    "type": "table",
-   "title": "Burst theo quốc gia (z ≥ 4)",
+   "title": "Country bursts (z ≥ 4)",
    "id": 15,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -819,7 +819,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Diễn biến 6 chủ đề nổi lên nhất (docs mỗi 15 phút)",
+   "title": "Top 6 emerging topics over time (docs per 15 min)",
    "id": 16,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -857,7 +857,7 @@
   },
   {
    "type": "row",
-   "title": "Danh mục sự kiện & truyền thông",
+   "title": "Event categories & media",
    "id": 17,
    "collapsed": false,
    "gridPos": {
@@ -870,7 +870,7 @@
   },
   {
    "type": "barchart",
-   "title": "Phân bố loại sự kiện (CAMEO root)",
+   "title": "Event categories (CAMEO root)",
    "id": 18,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -907,7 +907,7 @@
   },
   {
    "type": "table",
-   "title": "Top chủ đề (themes)",
+   "title": "Top themes",
    "id": 19,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
@@ -953,7 +953,7 @@
   },
   {
    "type": "table",
-   "title": "Top nguồn tin (media attention)",
+   "title": "Top news sources (media attention)",
    "id": 20,
    "datasource": {
     "type": "grafana-clickhouse-datasource",

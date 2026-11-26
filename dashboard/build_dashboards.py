@@ -102,49 +102,49 @@ def color_thresholds(*steps):
 # ---------------------------------------------------------------------------
 def analytics():
     b = Board(gap_ms=1800000)  # 15-min buckets: break only on gaps > 30 min
-    b.row("Tổng quan (theo khoảng thời gian đang chọn · giờ Việt Nam, UTC+7)")
+    b.row("Overview (selected time range · Vietnam time, UTC+7)")
     stat = {"options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "/.*/"},
                         "colorMode": "value", "graphMode": "none", "textMode": "value"}}
     blue = {"fieldConfig": {"defaults": {"color": {"mode": "fixed", "fixedColor": "#5794F2"}},
                             "overrides": []}}
-    b.panel("stat", "Sự kiện (events)",
+    b.panel("stat", "Events",
             "SELECT count() FROM gdelt.silver_events FINAL WHERE $__timeFilter(event_time)",
             w=5, h=4, **stat, **blue)
-    b.panel("stat", "Bài báo (GKG)",
+    b.panel("stat", "Articles (GKG)",
             "SELECT count() FROM gdelt.silver_gkg FINAL WHERE $__timeFilter(event_time)",
             w=5, h=4, **stat, **blue)
-    b.panel("stat", "Lượt nhắc (mentions)",
+    b.panel("stat", "Mentions",
             "SELECT count() FROM gdelt.silver_mentions FINAL WHERE $__timeFilter(event_time)",
             w=5, h=4, **stat, **blue)
-    b.panel("stat", "Event time mới nhất (giờ VN)",
+    b.panel("stat", "Latest event time",
             "SELECT toUnixTimestamp(max(event_time)) * 1000 AS newest FROM gdelt.silver_events",
-            w=5, h=4, desc="Mốc 15 phút của file GDELT mới nhất đã vào hệ thống. GDELT công bố "
-                           "15 phút/lần nên luôn chậm hơn đồng hồ 0–30 phút.",
+            w=5, h=4, desc="15-minute timestamp of the newest GDELT file in the system. GDELT publishes "
+                           "every 15 minutes, so this lags the wall clock by 0–30 minutes.",
             options=dict(stat["options"]),
             fieldConfig={"defaults": {"unit": "dateTimeAsIso",
                                       "color": {"mode": "fixed", "fixedColor": "#5794F2"}},
                          "overrides": []})
-    b.panel("stat", "Latency p95 (15 phút gần nhất)",
+    b.panel("stat", "Latency p95 (last 15 min)",
             "SELECT quantile(0.95)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p95 "
             "FROM gdelt.silver_events WHERE inserted_at > now() - INTERVAL 15 MINUTE",
-            w=4, h=4, desc="Producer gửi (ingest_ts) → bản ghi xuất hiện trong ClickHouse. "
-                           "Không có dữ liệu nếu 15 phút qua không replay.",
+            w=4, h=4, desc="95th percentile of producer send (ingest_ts) → record visible in ClickHouse. "
+                           "Empty when no new data arrived in the last 15 minutes.",
             fieldConfig={"defaults": {"unit": "s", "decimals": 1,
                                       "thresholds": color_thresholds((None, "green"), (30, "orange"),
                                                                      (120, "red"))},
                          "overrides": []}, **stat)
 
-    b.row("Sự kiện theo thời gian")
+    b.row("Events over time")
     ts_stacked = {"fieldConfig": {"defaults": {"custom": {"stacking": {"mode": "normal"},
                                                           "fillOpacity": 60, "lineWidth": 1,
                                                           "drawStyle": "bars"}},
                                   "overrides": []}}
-    b.panel("timeseries", "Số sự kiện mỗi 15 phút theo QuadClass",
+    b.panel("timeseries", "Events per 15 min by QuadClass",
             f"SELECT window_start AS time, {QUAD} AS quad, sum(events) AS events "
             "FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' "
             "AND $__timeFilter(window_start) GROUP BY time, quad ORDER BY time",
             fmt=TS, label="quad", **ts_stacked)
-    b.panel("timeseries", "Top 6 quốc gia (mỗi 15 phút)",
+    b.panel("timeseries", "Top 6 countries (per 15 min)",
             "SELECT window_start AS time, country, sum(events) AS events "
             "FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' "
             "AND $__timeFilter(window_start) AND country IN ("
@@ -152,10 +152,10 @@ def analytics():
             "  AND $__timeFilter(window_start) AND country != '' "
             "  GROUP BY country ORDER BY sum(events) DESC LIMIT 6) "
             "GROUP BY time, country ORDER BY time", fmt=TS, label="country",
-            desc="Mã quốc gia FIPS 10-4 của GDELT (VM = Việt Nam, US = Mỹ, UK = Anh, CH = Trung Quốc...)")
+            desc="GDELT FIPS 10-4 country codes (VM = Vietnam, US = United States, UK = United Kingdom, CH = China...)")
 
-    b.row("Địa lý")
-    b.panel("geomap", "Mật độ sự kiện (ActionGeo)",
+    b.row("Geography")
+    b.panel("geomap", "Event density (ActionGeo)",
             "SELECT round(action_lat, 1) AS latitude, round(action_lon, 1) AS longitude, "
             "count() AS events, any(action_fullname) AS place FROM gdelt.silver_events "
             "WHERE $__timeFilter(event_time) AND action_lat IS NOT NULL "
@@ -170,100 +170,100 @@ def analytics():
                                  "config": {"weight": {"field": "events", "fixed": 1, "min": 0,
                                                        "max": 1},
                                             "blur": 10, "radius": 9}}]})
-    b.panel("table", "Top quốc gia",
+    b.panel("table", "Top countries",
             "SELECT country, sum(events) AS events, round(avg(avg_tone), 2) AS tone, "
             "round(avg(avg_goldstein), 2) AS goldstein FROM gdelt.gold_event_counts FINAL "
             "WHERE window_size = '15m' AND $__timeFilter(window_start) AND country != '' "
             "GROUP BY country ORDER BY events DESC LIMIT 25", w=8, h=12)
 
-    b.row("Chủ đề nổi lên & burst (so với baseline lịch sử)")
+    b.row("Emerging topics & bursts (vs historical baseline)")
     zcol = {"fieldConfig": {"defaults": {}, "overrides": [
         {"matcher": {"id": "byName", "options": "z"},
          "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
                         {"id": "thresholds", "value": color_thresholds(
                             (None, "transparent"), (3, "yellow"), (6, "orange"), (10, "red"))}]}]}}
-    b.panel("table", "Chủ đề tăng mạnh nhất — cửa sổ ${window} hoàn chỉnh mới nhất",
+    b.panel("table", "Fastest-rising topics — latest complete ${window} window",
             "SELECT term_type AS type, term, docs, round(baseline_mean, 2) AS baseline, "
             "round(z_score, 1) AS z, round(growth_ratio, 1) AS ratio "
             "FROM gdelt.v_emerging_terms(ws = '${window}', min_docs = ${min_docs}) "
             f"WHERE {TERM_FILTER} LIMIT 30",
             w=12, h=12,
-            desc="z = (docs − mean) / sqrt(std² + 1) so với baseline cùng cỡ cửa sổ (batch_gold). "
-                 "baseline = 0 nghĩa là term mới xuất hiện.", **zcol)
-    b.panel("table", "Burst theo quốc gia (z ≥ 4)",
+            desc="z = (docs − mean) / sqrt(std² + 1) against the baseline for the same window size "
+                 "(batch_gold). baseline = 0 means a newly appearing term.", **zcol)
+    b.panel("table", "Country bursts (z ≥ 4)",
             "SELECT window_start, country, events, round(baseline_mean, 1) AS baseline, "
             "round(z_score, 1) AS z FROM gdelt.v_country_bursts(ws = '${window}', z = 4) "
             "WHERE is_burst AND $__timeFilter(window_start) "
             "ORDER BY window_start DESC, z_score DESC LIMIT 50", w=12, h=12, **zcol)
-    b.panel("timeseries", "Diễn biến 6 chủ đề nổi lên nhất (docs mỗi 15 phút)",
+    b.panel("timeseries", "Top 6 emerging topics over time (docs per 15 min)",
             "SELECT window_start AS time, term, docs FROM gdelt.gold_term_counts FINAL "
             "WHERE window_size = '15m' AND $__timeFilter(window_start) AND (term_type, term) IN ("
             "  SELECT term_type, term FROM gdelt.v_emerging_terms(ws = '${window}', "
             f"  min_docs = ${{min_docs}}) WHERE {TERM_FILTER} LIMIT 6) ORDER BY time",
             w=24, h=9, fmt=TS, label="term")
 
-    b.row("Danh mục sự kiện & truyền thông")
-    b.panel("barchart", "Phân bố loại sự kiện (CAMEO root)",
+    b.row("Event categories & media")
+    b.panel("barchart", "Event categories (CAMEO root)",
             f"SELECT {CAMEO} AS category, sum(events) AS events FROM gdelt.gold_event_counts FINAL "
             "WHERE window_size = '15m' AND $__timeFilter(window_start) "
             "GROUP BY category ORDER BY category",
             w=8, h=11, options={"orientation": "horizontal", "showValue": "never",
                                 "xTickLabelMaxLength": 30, "legend": {"showLegend": False}})
-    b.panel("table", "Top chủ đề (themes)",
+    b.panel("table", "Top themes",
             "SELECT term AS theme, sum(docs) AS docs, round(avg(avg_tone), 2) AS tone "
             "FROM gdelt.gold_term_counts FINAL WHERE window_size = '15m' AND term_type = 'theme' "
             "AND $__timeFilter(window_start) GROUP BY term ORDER BY docs DESC LIMIT 25", w=8, h=11)
-    b.panel("table", "Top nguồn tin (media attention)",
+    b.panel("table", "Top news sources (media attention)",
             "SELECT source, sum(mentions) AS mentions, sum(events) AS events, "
             "round(avg(avg_doc_tone), 2) AS tone FROM gdelt.gold_source_counts FINAL "
             "WHERE window_size = '15m' AND $__timeFilter(window_start) "
             "GROUP BY source ORDER BY mentions DESC LIMIT 25", w=8, h=11)
 
     variables = [
-        custom_var("window", "Cửa sổ", ["15m", "1h", "24h"], "15m"),
-        custom_var("min_docs", "Số bài tối thiểu", ["3", "5", "10", "20"], "5"),
-        custom_var("term_type", "Loại term", ["theme", "person", "org"], None, multi=True,
+        custom_var("window", "Window", ["15m", "1h", "24h"], "15m"),
+        custom_var("min_docs", "Min docs", ["3", "5", "10", "20"], "5"),
+        custom_var("term_type", "Term type", ["theme", "person", "org"], None, multi=True,
                    include_all=True),
     ]
     return dashboard("gdelt-analytics", "GDELT – Global News Analytics", b, "now-3d", variables,
-                     desc="Phân tích tin tức toàn cầu gần thời gian thực từ GDELT 2.0")
+                     desc="Near-real-time global news analytics from GDELT 2.0")
 
 
 def pipeline():
     b = Board()
     q = "FROM gdelt.stream_progress WHERE $__timeFilter(ts)"
-    b.row("Thông lượng (mỗi micro-batch, wall-clock time)")
-    b.panel("timeseries", "Processed rows/s theo query",
+    b.row("Throughput (per micro-batch, wall-clock time)")
+    b.panel("timeseries", "Processed rows/s by query",
             f"SELECT ts AS time, query_name, processed_rows_per_second AS v {q} ORDER BY time",
             fmt=TS, label="query_name")
-    b.panel("timeseries", "Input rows/s theo query",
+    b.panel("timeseries", "Input rows/s by query",
             f"SELECT ts AS time, query_name, input_rows_per_second AS v {q} ORDER BY time", fmt=TS,
             label="query_name")
-    b.row("Độ trễ & backlog")
-    b.panel("timeseries", "Thời gian micro-batch (trigger execution)",
+    b.row("Latency & backlog")
+    b.panel("timeseries", "Micro-batch duration (trigger execution)",
             f"SELECT ts AS time, query_name, trigger_execution_ms / 1000 AS v {q} ORDER BY time",
             fmt=TS, label="query_name", fieldConfig={"defaults": {"unit": "s"}, "overrides": []})
     b.panel("timeseries", "Kafka lag (max offsets behind latest)",
             f"SELECT ts AS time, query_name, max_offsets_behind_latest AS v {q} ORDER BY time",
             fmt=TS, label="query_name")
-    b.panel("timeseries", "Latency end-to-end Silver (ingest → ClickHouse)",
+    b.panel("timeseries", "End-to-end latency, Silver (ingest → ClickHouse)",
             "SELECT toStartOfMinute(inserted_at) AS time, "
             "quantile(0.5)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p50, "
             "quantile(0.95)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p95 "
             "FROM gdelt.silver_events WHERE $__timeFilter(inserted_at) GROUP BY time ORDER BY time",
             fmt=TS, fieldConfig={"defaults": {"unit": "s"}, "overrides": []})
-    b.panel("timeseries", "Độ tươi Gold (bản ghi mới nhất → cửa sổ được cập nhật)",
+    b.panel("timeseries", "Gold freshness (newest record → window updated)",
             "SELECT minute AS time, window_size, p95_ms / 1000 AS p95 FROM gdelt.v_latency_gold "
             "WHERE $__timeFilter(minute) ORDER BY time",
             fmt=TS, label="window_size", fieldConfig={"defaults": {"unit": "s"}, "overrides": []})
-    b.row("State & dữ liệu trễ")
+    b.row("State & late data")
     b.panel("timeseries", "State rows (RocksDB)",
             f"SELECT ts AS time, query_name, state_rows AS v {q} ORDER BY time", fmt=TS,
             label="query_name")
-    b.panel("timeseries", "Rows dropped by watermark (trễ / trùng)",
+    b.panel("timeseries", "Rows dropped by watermark (late / duplicate)",
             f"SELECT ts AS time, query_name, rows_dropped_by_watermark AS v {q} ORDER BY time",
             fmt=TS, label="query_name")
-    b.panel("table", "Trạng thái mới nhất của từng query",
+    b.panel("table", "Latest status per query",
             "SELECT query_name, max(ts) AS last_batch_at, argMax(batch_id, ts) AS batch, "
             "round(argMax(processed_rows_per_second, ts)) AS rows_per_s, "
             "argMax(trigger_execution_ms, ts) AS batch_ms, "
@@ -271,7 +271,7 @@ def pipeline():
             "argMax(watermark, ts) AS watermark FROM gdelt.stream_progress "
             "GROUP BY query_name ORDER BY query_name", w=24, h=9)
     return dashboard("gdelt-pipeline", "GDELT – Streaming Pipeline", b, "now-6h",
-                     desc="Sức khoẻ pipeline Spark Structured Streaming (từ gdelt.stream_progress)")
+                     desc="Spark Structured Streaming pipeline health (from gdelt.stream_progress)")
 
 
 def main():

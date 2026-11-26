@@ -21,3 +21,13 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+  postgres:   # Iceberg JDBC catalog
+    image: postgres:16.4
+    environment: {POSTGRES_USER: iceberg, POSTGRES_PASSWORD: iceberg, POSTGRES_DB: iceberg}
+    ports: ["15432:5432"]
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    environment: {CLICKHOUSE_PASSWORD: changeme}
+    ports: ["8123:8123"]
+    volumes: ["../serving/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    ulimits: {nofile: {soft: 262144, hard: 262144}}

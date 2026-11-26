@@ -1,0 +1,40 @@
+# Historical Gold (Iceberg) + baselines (Iceberg + ClickHouse). Re-runnable.
+# kubectl -n gdelt delete job batch-gold --ignore-not-found; kubectl apply -f k8s/jobs/batch-gold.yaml
+apiVersion: batch/v1
+kind: Job
+metadata: {name: batch-gold, namespace: gdelt}
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      serviceAccountName: spark
+      restartPolicy: Never
+      containers:
+        - name: driver
+          image: gdelt-spark:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["batch_gold.py", "--start", "2026-09-01", "--end", "2026-11-24",
+                 "--baseline-days", "28"]
+          envFrom: [{configMapRef: {name: spark-env}}]
+          env:
+            - {name: EXECUTORS, value: "3"}
+            - {name: EXECUTOR_MEMORY, value: "2g"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+            - name: S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
+            - name: ICEBERG_JDBC_USER
+              valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_USER}}
+            - name: ICEBERG_JDBC_PASSWORD
+              valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_PASSWORD}}
+            - name: CLICKHOUSE_USER
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: user}}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: password}}
+          resources:
+            requests: {cpu: 500m, memory: 1536Mi}
+            limits: {memory: 2Gi}

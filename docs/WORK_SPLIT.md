@@ -23,18 +23,23 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
 - [ ] **Việc cần làm trên máy thật (cần sudo/VM của bạn):** chạy `infra/*.sh`, `scripts/deploy.sh`,
   backfill ~1–3 tháng (xem `docs/cluster-setup.md`) — mình không có quyền cài k3s/VM từ phiên này.
 
-## Phần 2 — Streaming + Silver/Gold + Serving
-- W5: làm sạch/Silver: ép kiểu, loại bản ghi lỗi, dedupe theo `GLOBALEVENTID`, bảng Iceberg `silver.events`, `silver.mentions`
-  (schema ở `docs/architecture.md`)
-- W6–7: Spark Structured Streaming (hoặc Flink) đọc Kafka → Iceberg; cửa sổ 15 phút / 1 giờ / 24 giờ;
-  watermark; checkpoint trên MinIO; Gold aggregate tables; batch baseline lịch sử
-- W8: sink vào ClickHouse/Druid; các truy vấn analytics bắt buộc (event count theo quốc gia/thời gian,
-  category, top themes, burst detection so với baseline, "topic tăng mạnh nhất trong cửa sổ mới nhất")
-- Đo `ingest_ts` → thời điểm có mặt ở serving để tính end-to-end latency
-- Bàn giao: job streaming chạy trên K8s, bảng Gold/serving, tài liệu ngữ nghĩa xử lý (at-least-once vs exactly-once)
+## Phần 2 — Streaming + Silver/Gold + Serving (ĐÃ LÀM, chi tiết: `docs/processing.md`)
+- [x] Silver: ép kiểu, quy tắc chất lượng, dedupe theo khoá trong watermark → Iceberg `lake.silver.*` (exactly-once)
+  + ClickHouse `silver_*` (idempotent)
+- [x] Gold streaming: events / terms (theme, person, org) / sources × cửa sổ 15m, 1h, 24h, watermark, RocksDB state,
+  update mode → ClickHouse
+- [x] Batch: Gold 15m chính xác trong Iceberg + baseline mean/std → burst detection, hàm "emerging topics"
+- [x] Đo latency end-to-end (`ingest_ts` → `inserted_at`/`updated_at`), tiến trình từng micro-batch → `stream_progress`
+- [x] Manifest K8s: Postgres (catalog), ClickHouse, Spark driver/executor, CronJob bảo trì Iceberg, Job batch-gold
+- [x] Kiểm chứng cục bộ: unit test 4/4, đối chiếu Kafka = Silver = Σ Gold, Iceberg không trùng sau restart
+- [ ] **Cần làm trên cụm:** chạy thử Spark ở chế độ k8s lần đầu, backfill → replay lịch sử → `batch-gold`
+
+**Bàn giao cho Phần 3:** bảng/view ClickHouse (`gold_*`, `v_emerging_terms`, `v_country_bursts`,
+`v_latency_*`, `stream_progress`), các núm thí nghiệm (bảng cuối `docs/processing.md`).
 
 ## Phần 3 — Dashboard, thí nghiệm, báo cáo
-- W9: Grafana/Superset: live view khi replay, map theo quốc gia, burst panel
+- W9: Grafana (plugin ClickHouse) đọc thẳng `gdelt.*`: live view khi replay, bản đồ (`silver_events` lat/lon),
+  burst panel (`v_country_bursts`), emerging topics (`v_emerging_terms`), latency (`v_latency_*`), throughput (`stream_progress`)
 - W10: thí nghiệm throughput (tăng `--rate`), window size, scale-out (1→2→4 worker)
 - W11: fault injection: kill worker/consumer/broker; đo lost/duplicate, restore checkpoint, recovery time
 - W12: báo cáo kỹ thuật, slide 15–20 phút, demo tái lập, README cuối

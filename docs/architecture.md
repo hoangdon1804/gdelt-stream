@@ -11,11 +11,12 @@ MinIO 3 node × 2 ổ, EC:3   gdelt-raw (BRONZE: zip gốc, object-lock, write-o
    │  producer (replay theo nhóm timestamp: speedup / rate / follow live, checkpoint)
    ▼                                                    ◄── Phần 1 (đã xong)
 Kafka (3 broker KRaft, RF=3, min.isr=2)  gdelt.events | gdelt.mentions | gdelt.gkg
-   │  Spark Structured Streaming / Flink                ◄── Phần 2
-   ▼
-Iceberg on MinIO  (SILVER cleaned  →  GOLD windowed aggregates)
-   ▼
-ClickHouse / Druid (serving)  ─►  Grafana / Superset    ◄── Phần 2/3
+   │  Spark Structured Streaming on K8s (driver Deployment + executor pods, RocksDB state)
+   ├──► Iceberg on MinIO (JDBC catalog: Postgres)   SILVER exactly-once     ◄── Phần 2 (đã xong)
+   │        └─ batch_gold: GOLD 15m chính xác + baseline lịch sử
+   └──► ClickHouse (serving): silver_*, gold_* (15m / 1h / 24h), baseline, views
+            ▼
+        Grafana / Superset dashboard, thí nghiệm, báo cáo   ◄── Phần 3
 ```
 
 ## Quyết định kiến trúc (và lý do)
@@ -31,6 +32,7 @@ ClickHouse / Druid (serving)  ─►  Grafana / Superset    ◄── Phần 2/3
 | Thêm GKG (chỉ giữ 10 cột) | Analytics "top emerging themes/entities" cần V1Themes/Persons/Organizations, mà bảng Events không có; GKG là nguồn dữ liệu lớn nhất (~420 MB zip/ngày) | Bỏ các cột nặng (GCAM, ảnh, XML) ở Kafka, nhưng zip gốc vẫn còn ở Bronze |
 | Replay theo nhóm timestamp | Events, mentions, GKG của cùng 15 phút đến cùng lúc → cửa sổ event-time đúng | — |
 | Checkpoint producer (`gdelt-state`) + chế độ `--follow` | Live mode: CronJob tải file mới → Deployment `gdelt-live` đẩy vào Kafka; restart tiếp tục từ nhóm cuối | At-least-once theo file; downstream dedupe theo key |
+| Spark Structured Streaming + Iceberg + ClickHouse | Chi tiết và lý do ở `docs/processing.md` | Latency micro-batch (giây) cao hơn Flink |
 | Replay thay cho live | Tái lập được thí nghiệm, điều khiển được tốc độ | Cũng hỗ trợ live qua CronJob `gdelt-latest` |
 
 ## Mô hình dữ liệu ở Kafka (hợp đồng cho Phần 2)
@@ -44,9 +46,7 @@ Message value = JSON phẳng, mọi trường là **string hoặc null** (đúng
 
 Raw layout: `s3://gdelt-raw/{export|mentions|gkg}/YYYY/MM/DD/<ts>.<kind>.CSV.zip` (metadata: `source-url`, `md5`).
 
-Gợi ý Silver (Phần 2): `silver.events(event_id bigint, event_time timestamp, sqldate date, actor1_country, actor2_country,
-event_root_code, quad_class, goldstein double, num_mentions int, num_sources int, num_articles int, avg_tone double,
-action_geo_country, action_geo_lat double, action_geo_long double, source_url)` phân vùng `days(event_time)`.
+Silver/Gold: xem `docs/processing.md`.
 
 ## Độ phủ yêu cầu tối thiểu #1 (Phần 1)
 "Automated retrieval of GDELT files and ingestion into Kafka" → `downloader` (tự động, idempotent, MD5) + `producer`.

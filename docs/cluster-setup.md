@@ -1,7 +1,8 @@
 # Dựng cụm (3 node: máy của bạn, máy thứ hai, VM thuê)
 
 Yêu cầu: 3 node Linux (MinIO cần đúng 1 pod/node nên **bắt buộc ≥ 3 node**). Gợi ý mỗi node:
-≥ 4 vCPU, ≥ 8 GB RAM, ≥ 120 GB đĩa trống (2 × 50 Gi MinIO + 20 Gi Kafka). Đồng bộ giờ (chrony) cho
+≥ 4 vCPU, ≥ 8 GB RAM, ≥ 120 GB đĩa trống (2 × 50 Gi MinIO + 20 Gi Kafka; node serving thêm 30 Gi ClickHouse).
+Tổng yêu cầu (request) cả hệ ≈ 6 vCPU, ~14 GB RAM khi chạy 2 app Spark × 2 executor. Đồng bộ giờ (chrony) cho
 mọi node vì latency được đo xuyên node.
 
 Mạng: 2 máy ở nhà thường nằm sau NAT, nên khuyến nghị **Tailscale** trên cả 3 node (miễn phí):
@@ -29,7 +30,10 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 kubectl apply -f k8s/jobs/backfill.yaml && kubectl -n gdelt logs -f job/gdelt-backfill
 kubectl apply -f k8s/jobs/replay.yaml   && kubectl -n gdelt logs -f job/gdelt-replay
 
-# 7) (tuỳ chọn) chế độ live: CronJob tải file mới mỗi 15', Deployment đẩy vào Kafka
+# 7) Phần 2: streaming đã được deploy.sh bật (spark-silver, spark-gold); sau khi đã replay lịch sử:
+kubectl apply -f k8s/jobs/batch-gold.yaml          # gold chính xác + baseline (xem docs/processing.md)
+
+# 8) (tuỳ chọn) chế độ live: CronJob tải file mới mỗi 15', Deployment đẩy vào Kafka
 kubectl -n gdelt scale deploy/gdelt-live --replicas=1
 ```
 Console MinIO: `http://<node>:30901`. Đổi mật khẩu mặc định `change-me-minio` trong Secret

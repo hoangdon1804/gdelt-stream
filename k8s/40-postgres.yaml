@@ -1,0 +1,46 @@
+# PostgreSQL = Iceberg JDBC catalog (table -> current metadata pointer).
+# Small and single-replica: table data/metadata live in MinIO; the catalog DB
+# can be rebuilt with register_table if lost (see docs/processing.md).
+apiVersion: v1
+kind: Secret
+metadata: {name: iceberg-catalog, namespace: gdelt}
+stringData:
+  POSTGRES_USER: iceberg
+  POSTGRES_PASSWORD: change-me-iceberg
+  POSTGRES_DB: iceberg
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: postgres, namespace: gdelt}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16.4
+          envFrom: [{secretRef: {name: iceberg-catalog}}]
+          env: [{name: PGDATA, value: /var/lib/postgresql/data/pgdata}]
+          ports: [{containerPort: 5432}]
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "iceberg"]}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: gdelt}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432}]

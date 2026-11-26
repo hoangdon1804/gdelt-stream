@@ -1,0 +1,160 @@
+# Spark Structured Streaming on Kubernetes.
+# Each app = one driver Deployment (client mode, in-pod) that launches its
+# executors as pods through the K8s API (spark.master=k8s://...).
+#  - strategy Recreate + replicas 1: never two drivers on the same checkpoint.
+#  - executors are owned by the driver pod -> garbage-collected with it.
+#  - scale-out experiment: kubectl -n gdelt set env deploy/spark-gold EXECUTORS=4
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: spark, namespace: gdelt}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: spark-driver, namespace: gdelt}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, configmaps, persistentvolumeclaims]
+    verbs: [get, list, watch, create, delete, deletecollection, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: spark-driver, namespace: gdelt}
+subjects: [{kind: ServiceAccount, name: spark, namespace: gdelt}]
+roleRef: {kind: Role, name: spark-driver, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: spark-env, namespace: gdelt}
+data:
+  SPARK_MASTER: k8s://https://kubernetes.default.svc:443
+  SPARK_IMAGE: gdelt-spark:0.1.0
+  KAFKA_BOOTSTRAP: kafka.gdelt.svc.cluster.local:9092
+  S3_ENDPOINT: http://minio.gdelt.svc.cluster.local:9000
+  ICEBERG_JDBC_URI: jdbc:postgresql://postgres.gdelt.svc.cluster.local:5432/iceberg
+  ICEBERG_WAREHOUSE: s3://gdelt-warehouse/
+  CHECKPOINT_ROOT: s3a://gdelt-checkpoints
+  CLICKHOUSE_URL: http://clickhouse.gdelt.svc.cluster.local:8123
+  CLICKHOUSE_DB: gdelt
+  SHUFFLE_PARTITIONS: "12"
+  DRIVER_MEMORY: 1g
+  EXECUTOR_MEMORY: 1g
+  EXECUTOR_CORES: "1"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: spark-silver, namespace: gdelt}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: spark-silver}}
+  template:
+    metadata: {labels: {app: spark-silver}}
+    spec:
+      serviceAccountName: spark
+      containers:
+        - name: driver
+          image: gdelt-spark:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["stream_silver.py", "--trigger", "10"]
+          envFrom: [{configMapRef: {name: spark-env}}]
+          env:
+            - {name: EXECUTORS, value: "2"}
+            - {name: REPORT_EXECUTORS, value: "2"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+            - name: S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
+            - name: ICEBERG_JDBC_USER
+              valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_USER}}
+            - name: ICEBERG_JDBC_PASSWORD
+              valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_PASSWORD}}
+            - name: CLICKHOUSE_USER
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: user}}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: password}}
+          resources:
+            requests: {cpu: 500m, memory: 1536Mi}
+            limits: {memory: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: spark-gold, namespace: gdelt}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: spark-gold}}
+  template:
+    metadata: {labels: {app: spark-gold}}
+    spec:
+      serviceAccountName: spark
+      containers:
+        - name: driver
+          image: gdelt-spark:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["stream_gold.py", "--windows", "15m,1h,24h", "--watermark", "30 minutes",
+                 "--trigger", "10"]
+          envFrom: [{configMapRef: {name: spark-env}}]
+          env:
+            - {name: EXECUTORS, value: "2"}
+            - {name: REPORT_EXECUTORS, value: "2"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+            - name: S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
+            - name: ICEBERG_JDBC_USER
+              valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_USER}}
+            - name: ICEBERG_JDBC_PASSWORD
+              valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_PASSWORD}}
+            - name: CLICKHOUSE_USER
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: user}}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: password}}
+          resources:
+            requests: {cpu: 500m, memory: 1536Mi}
+            limits: {memory: 2Gi}
+---
+# Hourly Iceberg compaction + snapshot expiry.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: iceberg-maintenance, namespace: gdelt}
+spec:
+  schedule: "7 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: spark
+          restartPolicy: OnFailure
+          containers:
+            - name: driver
+              image: gdelt-spark:0.1.0
+              imagePullPolicy: IfNotPresent
+              args: ["maintenance.py"]
+              envFrom: [{configMapRef: {name: spark-env}}]
+              env:
+                - {name: SPARK_MASTER, value: "local[2]"}
+                - name: S3_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+                - name: S3_SECRET_KEY
+                  valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
+                - name: ICEBERG_JDBC_USER
+                  valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_USER}}
+                - name: ICEBERG_JDBC_PASSWORD
+                  valueFrom: {secretKeyRef: {name: iceberg-catalog, key: POSTGRES_PASSWORD}}
+              resources:
+                requests: {cpu: 500m, memory: 1536Mi}
+                limits: {memory: 2Gi}

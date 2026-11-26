@@ -66,22 +66,30 @@ def _state_key(name: str) -> str:
     return f"producer/{name}.json"
 
 
-def read_state(mc: Minio, name: str) -> str:
-    """Last completed timestamp group for a named producer checkpoint ('' if none)."""
+def read_state_full(mc: Minio, name: str) -> dict:
+    """Producer checkpoint: {"last_ts": str, "published": [raw keys] (optional)}."""
     try:
         resp = mc.get_object(config.STATE_BUCKET, _state_key(name))
     except S3Error as e:
         if e.code in ("NoSuchKey", "NoSuchObject", "NoSuchBucket"):
-            return ""
+            return {"last_ts": ""}
         raise
     try:
-        return json.loads(resp.read())["last_ts"]
+        return json.loads(resp.read())
     finally:
         resp.close()
         resp.release_conn()
 
 
-def write_state(mc: Minio, name: str, last_ts: str) -> None:
-    body = json.dumps({"last_ts": last_ts}).encode()
+def read_state(mc: Minio, name: str) -> str:
+    """Last completed timestamp group for a named producer checkpoint ('' if none)."""
+    return read_state_full(mc, name).get("last_ts", "")
+
+
+def write_state(mc: Minio, name: str, last_ts: str, published: list[str] | None = None) -> None:
+    state = {"last_ts": last_ts}
+    if published is not None:
+        state["published"] = sorted(published)
+    body = json.dumps(state).encode()
     mc.put_object(config.STATE_BUCKET, _state_key(name), io.BytesIO(body), len(body),
                   content_type="application/json")

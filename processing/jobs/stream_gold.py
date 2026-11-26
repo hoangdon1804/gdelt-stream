@@ -19,7 +19,7 @@ watermark (event_time - --watermark) is dropped; later records are counted in
 rows_dropped_by_watermark.
 
 Usage: spark-submit stream_gold.py [--aggs events,terms,sources] [--windows 15m,1h,24h]
-                                  [--watermark "30 minutes"] [--trigger 10]
+                                  [--watermark "2 hours"] [--trigger 10]
 """
 import argparse
 import logging
@@ -114,7 +114,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--aggs", default="events,terms,sources")
     ap.add_argument("--windows", default="15m,1h,24h")
-    ap.add_argument("--watermark", default="30 minutes")
+    ap.add_argument("--watermark", default="2 hours",
+                    help="GDELT sometimes publishes events/mentions ~1 h late")
     ap.add_argument("--trigger", type=int, default=10)
     ap.add_argument("--app-name", default="gold")
     a = ap.parse_args()

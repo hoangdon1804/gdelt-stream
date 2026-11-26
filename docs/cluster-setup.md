@@ -47,8 +47,10 @@ Console MinIO: `http://<node>:30901`. Đổi mật khẩu mặc định `change-
 
 ## Chạy thử cục bộ (không phải bản nộp)
 **Một lệnh:** `cd dev && docker compose up -d` chạy toàn bộ: Kafka, MinIO, Postgres, ClickHouse, Grafana,
-Spark silver + gold, và **chế độ live** (`downloader` tải bù 24 h rồi cứ 5' kiểm tra GDELT; `producer-live`
-đẩy nhóm 15' mới vào Kafka khi đủ 3 loại file, tối đa chờ 45'). Grafana: http://localhost:3000 (giờ Việt Nam;
+Spark silver + gold, và **chế độ live**:
+- `downloader`: tải bù 24 h, sau đó cứ 5' kiểm tra GDELT, đồng thời quét lại 6 h gần nhất để vá các file
+  GDELT công bố muộn (có lúc trễ khoảng 1 h).
+- `producer-live`: đẩy nhóm 15' mới vào Kafka khi đủ 3 loại file (tối đa chờ 90'); file về muộn vẫn được gửi. Grafana: http://localhost:3000 (giờ Việt Nam;
 xem không cần đăng nhập, `admin` / `admin` để sửa). Demo replay nhanh 1 ngày: `../scripts/demo-live.sh`.
 Xem log: `docker compose logs -f producer-live spark-silver`. Dừng: `docker compose stop`.
 Thí nghiệm (dừng Spark của compose trước để đủ RAM: `docker compose stop spark-silver spark-gold`):

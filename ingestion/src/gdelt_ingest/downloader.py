@@ -6,6 +6,7 @@ Usage:
   python -m gdelt_ingest.downloader latest          # poll lastupdate.txt once
   python -m gdelt_ingest.downloader latest --loop   # poll every 15 minutes
   python -m gdelt_ingest.downloader live --catchup-hours 24   # catch up, then poll every 5 min
+                                       # (each poll also repairs files GDELT published late)
 
 Files are downloaded once (skipped if already present), MD5-verified against
 the GDELT master list, and stored write-once under
@@ -83,6 +84,17 @@ def recent(entries: list[Entry], hours: float, now: datetime | None = None) -> l
     return sorted((e for e in entries if e.ts >= cutoff), key=lambda x: (x.ts, x.kind))
 
 
+def fetch_tail(url: str, nbytes: int) -> list[Entry]:
+    """Last `nbytes` of a (chronological) listing via an HTTP Range request.
+    The master list is ~130 MB; its tail (~30 KB per day) is all live mode needs."""
+    r = requests.get(url, headers={"Range": f"bytes=-{nbytes}"}, timeout=120)
+    r.raise_for_status()
+    lines = r.text.splitlines()
+    if r.status_code == 206 and lines:
+        lines = lines[1:]  # first line is probably cut
+    return parse_listing("\n".join(lines))
+
+
 def fetch_listing(url: str) -> list[Entry]:
     r = requests.get(url, timeout=120)
     r.raise_for_status()
@@ -137,6 +149,8 @@ def main() -> int:
     v = sub.add_parser("live", help="catch up on the last N hours, then poll lastupdate.txt")
     v.add_argument("--catchup-hours", type=float, default=24)
     v.add_argument("--poll-seconds", type=int, default=300)
+    v.add_argument("--repair-hours", type=float, default=6,
+                   help="every poll, re-check the last N hours for files GDELT published late")
     v.add_argument("--kinds", default="export,mentions,gkg")
     v.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
@@ -150,11 +164,17 @@ def main() -> int:
                        if e.kind in kinds]
             log.info("catch-up: %d files from the last %.0f h", len(entries), a.catchup_hours)
             log.info("catch-up done %s", run(entries, a.workers))
+        tail_bytes = int(max(a.repair_hours, 1) / 24 * 40_000) + 20_000
         while True:
             try:
-                stats = run([e for e in fetch_listing(config.LASTUPDATE) if e.kind in kinds])
+                # lastupdate.txt only names the newest files; a file GDELT publishes late
+                # would never be seen again, so also scan the master-list tail.
+                entries = {e.url: e for e in recent(fetch_tail(config.MASTERFILELIST, tail_bytes),
+                                                    a.repair_hours)}
+                entries.update({e.url: e for e in fetch_listing(config.LASTUPDATE)})
+                stats = run([e for e in entries.values() if e.kind in kinds], a.workers)
                 if stats["downloaded"] or stats["failed"]:
-                    log.info("latest %s", stats)
+                    log.info("poll %s", stats)
             except Exception as exc:  # noqa: BLE001 - keep polling through network errors
                 log.warning("poll failed: %s", exc)
             time.sleep(a.poll_seconds)

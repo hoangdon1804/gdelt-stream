@@ -57,7 +57,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kinds", default="events,mentions,gkg")
     ap.add_argument("--trigger", type=int, default=10, help="micro-batch interval (s)")
-    ap.add_argument("--dedup-watermark", default="1 hour")
+    ap.add_argument("--dedup-watermark", default="6 hours",
+                    help="dedupe horizon; rows older than this are dropped as late")
     a = ap.parse_args()
 
     spark = C.spark_session("gdelt-stream-silver")

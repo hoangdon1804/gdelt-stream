@@ -133,7 +133,8 @@ class Spark:
             env += ["-e", "MAX_OFFSETS_PER_TRIGGER=%d" % max_offsets]
         self.cmd = (["docker", "run", "-d", "--name", self.name, "--memory", mem,
                      "--network", "dev_default", "--env-file", SPARK_ENV] + env +
-                    ["gdelt-spark:0.1.0", "stream_gold.py", "--app-name", case] + args)
+                    ["gdelt-spark:0.1.0", "stream_gold.py", "--app-name", case,
+                     "--watermark", "30 minutes"] + args)  # as in the reported runs
         self.case = case
         self.peak_mem = 0.0
         self._stop = threading.Event()

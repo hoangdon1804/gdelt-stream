@@ -157,6 +157,59 @@ def group_ready(ts: str, files: list[tuple[str, str]], kinds: list[str], grace_m
     return age > timedelta(minutes=grace_min)
 
 
+def _tomorrow() -> date:
+    return datetime.now(timezone.utc).date() + timedelta(days=1)
+
+
+def follow(mc, r: "Replayer", kinds: list[str], a) -> None:
+    """Live mode with per-file bookkeeping.
+
+    * New 15-min groups are published in order, each only once all kinds have
+      arrived or after --grace-minutes (GDELT sometimes publishes a kind late).
+    * Files that arrive after their group was already published ("late files",
+      up to --late-hours old) are still published. Downstream dedupe/watermarks
+      decide whether the stream can still use them; Bronze keeps them anyway.
+    * Checkpoint = last group + the set of raw keys already published (recent only).
+    """
+    st = storage.read_state_full(mc, a.state_key)
+    last_ts = st.get("last_ts", "")
+    published = set(st.get("published", []))
+    if last_ts and "published" not in st:
+        # legacy checkpoint (last_ts only): treat everything up to it as published
+        lo = (datetime.now(timezone.utc) - timedelta(hours=a.late_hours)).date()
+        published = {key for ts, files in list_groups(mc, kinds, lo, _tomorrow())
+                     if ts <= last_ts for _, key in files}
+    log.info("follow: resuming after %s (%d files tracked)", last_ts or "-", len(published))
+    first = True
+    while True:
+        if not first:
+            time.sleep(a.poll_seconds)
+        first = False
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(hours=a.late_hours)).strftime("%Y%m%d%H%M%S")
+        start = a.start  # first run: everything from --start
+        if last_ts:
+            start = min(datetime.strptime(last_ts[:8], "%Y%m%d").date(),
+                        (now - timedelta(hours=a.late_hours)).date())
+        for ts, files in list_groups(mc, kinds, start, _tomorrow()):
+            new = [(k, key) for k, key in files if key not in published]
+            if not new:
+                continue
+            if ts > last_ts:
+                if not group_ready(ts, files, kinds, a.grace_minutes, now):
+                    break  # keep event-time order: later groups wait too
+            elif ts < cutoff:
+                continue
+            else:
+                log.info("late files for %s: %s", ts, [k for k, _ in new])
+            r.replay_group(ts, new)
+            r.flush()
+            published.update(key for _, key in new)
+            last_ts = max(last_ts, ts)
+            published = {k for k in published if k.rsplit("/", 1)[1][:14] >= cutoff}
+            storage.write_state(mc, a.state_key, last_ts, sorted(published))
+
+
 def parse_day(s: str) -> date:
     """ISO date or 'today' (UTC)."""
     return datetime.now(timezone.utc).date() if s == "today" else date.fromisoformat(s)
@@ -173,8 +226,10 @@ def main() -> int:
     ap.add_argument("--loops", type=int, default=1, help="replay the range N times (load tests)")
     ap.add_argument("--follow", action="store_true", help="keep polling for new raw files")
     ap.add_argument("--poll-seconds", type=int, default=60)
-    ap.add_argument("--grace-minutes", type=float, default=45,
+    ap.add_argument("--grace-minutes", type=float, default=90,
                     help="follow mode: wait this long for missing kinds of a group")
+    ap.add_argument("--late-hours", type=float, default=24,
+                    help="follow mode: still publish files that arrive this late")
     ap.add_argument("--state-key", help="checkpoint name; resume after the last completed group")
     a = ap.parse_args()
 
@@ -185,40 +240,25 @@ def main() -> int:
     mc = storage.client()
     storage.ensure_bucket(mc, config.STATE_BUCKET)
     r = Replayer(mc, a.rate, a.speedup)
+    if a.follow:
+        if not a.state_key:
+            ap.error("--follow requires --state-key")
+        follow(mc, r, kinds, a)  # never returns
     last_ts = storage.read_state(mc, a.state_key) if a.state_key else ""
     if last_ts:
         log.info("resuming after checkpoint %s", last_ts)
 
-    def tomorrow() -> date:
-        return datetime.now(timezone.utc).date() + timedelta(days=1)
-
     for loop in range(a.loops):
         after = last_ts if loop == 0 else ""
-        groups = list_groups(mc, kinds, a.start, a.end or tomorrow(), after)
+        groups = list_groups(mc, kinds, a.start, a.end or _tomorrow(), after)
         log.info("loop %d: %d timestamp groups", loop + 1, len(groups))
         for ts, files in groups:
-            if a.follow and not group_ready(ts, files, kinds, a.grace_minutes):
-                log.info("%s incomplete %s, waiting", ts, sorted({k for k, _ in files}))
-                break
             r.replay_group(ts, files)
             if a.state_key:
                 r.flush()
                 storage.write_state(mc, a.state_key, ts)
             last_ts = max(last_ts, ts)
     r.flush()
-
-    while a.follow:
-        time.sleep(a.poll_seconds)
-        start = (datetime.strptime(last_ts[:8], "%Y%m%d").date() if last_ts else a.start)
-        for ts, files in list_groups(mc, kinds, start, tomorrow(), last_ts):
-            if not group_ready(ts, files, kinds, a.grace_minutes):
-                break  # keep order: later groups wait too
-            r.replay_group(ts, files)
-            r.flush()
-            if a.state_key:
-                storage.write_state(mc, a.state_key, ts)
-            last_ts = ts
-
     log.info("DONE sent=%d bad=%d elapsed=%.1fs", r.sent, r.bad, time.time() - r.t0)
     return 0
 

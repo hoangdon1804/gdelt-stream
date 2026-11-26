@@ -52,7 +52,7 @@ Quy tắc chất lượng (bản ghi vi phạm bị loại ở Silver):
 | Iceberg `gold.*_15m` | như trên, bucket 15' | tính lại chính xác bằng batch (đối chiếu với stream) |
 | `term_baseline`, `country_baseline` | window_size, key | n_buckets, mean, std |
 
-Cửa sổ: `15m` tumbling; `1h` trượt mỗi 15'; `24h` trượt mỗi 1h; có thể dùng tuỳ ý `--windows 30m/5m`.
+Cửa sổ: `15m` tumbling; `1h` trượt mỗi 15'; `24h` trượt mỗi 1h; watermark mặc định 2h (Gold) / 6h (dedupe Silver), vì GDELT đôi khi công bố events/mentions trễ khoảng 1h; có thể dùng tuỳ ý `--windows 30m/5m`.
 Mọi bảng gold đều có `max_ingest_ts` và `updated_at` để đo độ tươi.
 
 ## Ngữ nghĩa xử lý (processing semantics)
@@ -61,8 +61,8 @@ Mọi bảng gold đều có `max_ingest_ts` và `updated_at` để đo độ t�
 | Producer → Kafka | at-least-once theo nhóm file (không trùng do retry) | idempotent producer + checkpoint nhóm timestamp |
 | Kafka → Iceberg silver | **exactly-once** | offset nằm trong checkpoint; Iceberg commit theo epoch, khi replay lại epoch thì bỏ qua commit trùng |
 | Kafka → ClickHouse silver/gold | at-least-once → **idempotent** | foreachBatch có thể chạy lại một batch; ReplacingMergeTree theo khoá tự nhiên (silver) hoặc `updated_at` (gold) gộp bản trùng; truy vấn dùng `FINAL` |
-| Trùng ở nguồn | loại trong watermark 1h (silver) / 30' (gold); batch dedupe toàn bộ | `dropDuplicatesWithinWatermark`, `dropDuplicates` |
-| Dữ liệu trễ | event_time < watermark → bị bỏ, đếm vào `rows_dropped_by_watermark` | watermark gold 30' (GDELT publish đúng chu kỳ 15') |
+| Trùng ở nguồn | loại trong watermark 6h (silver) / 2h (gold); batch dedupe toàn bộ | `dropDuplicatesWithinWatermark`, `dropDuplicates` |
+| Dữ liệu trễ | event_time < watermark → bị bỏ, đếm vào `rows_dropped_by_watermark` | watermark Gold 2h; live producer chờ nhóm đủ 3 loại file tới 90' và vẫn gửi file về muộn (quan sát thực tế: GDELT có lúc trễ khoảng 1h) |
 
 Event time = timestamp 15' của file GDELT (`DATEADDED` / `MentionTimeDate` / `DATE`). Processing time =
 `ingest_ts` (producer) → `inserted_at` / `updated_at` (ClickHouse).

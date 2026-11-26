@@ -97,7 +97,7 @@ spec:
         - name: driver
           image: gdelt-spark:0.1.0
           imagePullPolicy: IfNotPresent
-          args: ["stream_gold.py", "--windows", "15m,1h,24h", "--watermark", "30 minutes",
+          args: ["stream_gold.py", "--windows", "15m,1h,24h", "--watermark", "2 hours",
                  "--trigger", "10"]
           envFrom: [{configMapRef: {name: spark-env}}]
           env:

@@ -1,8 +1,11 @@
-# MinIO (S3 object storage): Bronze/raw + (later) Iceberg warehouse.
-# Single-node, single-drive for simplicity; object lock requires versioning,
-# which MinIO enables automatically for object-lock buckets.
-# NOTE: official minio/minio images are no longer published on Docker Hub, so
-# the pinned bitnamilegacy mirror (MinIO 2025.5.24) is used.
+# MinIO (S3 object storage): Bronze/raw, Iceberg warehouse, checkpoints.
+# Distributed mode: 3 pods (one per node, hard anti-affinity) x 2 drives = 6
+# drives, erasure-coded (default parity EC:3 for 6 drives). Losing one node
+# (2 drives) keeps both read and write quorum -> storage survives a node loss.
+#
+# NOTE: official minio/minio images are no longer published on Docker Hub; the
+# pinned bitnamilegacy mirror (MinIO 2025.5.24) is used and the minio binary is
+# started directly (bypassing the bitnami wrapper scripts).
 apiVersion: v1
 kind: Secret
 metadata: {name: minio-credentials, namespace: gdelt}
@@ -10,27 +13,51 @@ stringData:
   MINIO_ROOT_USER: minioadmin
   MINIO_ROOT_PASSWORD: change-me-minio   # CHANGE for any shared deployment
 ---
+apiVersion: v1
+kind: Service
+metadata: {name: minio-hl, namespace: gdelt}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: minio}
+  ports: [{name: s3, port: 9000}]
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata: {name: minio, namespace: gdelt}
 spec:
-  serviceName: minio
-  replicas: 1
+  serviceName: minio-hl
+  replicas: 3
+  podManagementPolicy: Parallel
   selector: {matchLabels: {app: minio}}
   template:
     metadata: {labels: {app: minio}}
     spec:
-      nodeSelector: {gdelt/storage: "true"}
+      securityContext: {runAsUser: 1001, runAsGroup: 0, fsGroup: 0}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {app: minio}}
       containers:
         - name: minio
           image: bitnamilegacy/minio:2025.5.24
+          command: ["/opt/bitnami/minio/bin/minio"]
+          args:
+            - server
+            - --console-address=:9001
+            - http://minio-{0...2}.minio-hl.gdelt.svc.cluster.local/data/disk{0...1}
           envFrom: [{secretRef: {name: minio-credentials}}]
-          env:
-            - {name: MINIO_DEFAULT_BUCKETS, value: "gdelt-warehouse"}
           ports:
             - {name: s3, containerPort: 9000}
             - {name: console, containerPort: 9001}
-          volumeMounts: [{name: data, mountPath: /bitnami/minio/data}]
+          volumeMounts:
+            - {name: disk0, mountPath: /data/disk0}
+            - {name: disk1, mountPath: /data/disk1}
+          livenessProbe:
+            httpGet: {path: /minio/health/live, port: 9000}
+            initialDelaySeconds: 30
+            periodSeconds: 20
           readinessProbe:
             httpGet: {path: /minio/health/ready, port: 9000}
             periodSeconds: 10
@@ -38,10 +65,14 @@ spec:
             requests: {cpu: 250m, memory: 512Mi}
             limits: {memory: 2Gi}
   volumeClaimTemplates:
-    - metadata: {name: data}
+    - metadata: {name: disk0}
       spec:
         accessModes: [ReadWriteOnce]
-        resources: {requests: {storage: 100Gi}}
+        resources: {requests: {storage: 50Gi}}
+    - metadata: {name: disk1}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 50Gi}}
 ---
 apiVersion: v1
 kind: Service
@@ -61,3 +92,29 @@ spec:
   ports:
     - {name: s3, port: 9000, targetPort: 9000, nodePort: 30900}
     - {name: console, port: 9001, targetPort: 9001, nodePort: 30901}
+---
+# Buckets: gdelt-raw (object lock, created by the downloader), gdelt-state,
+# gdelt-warehouse (Iceberg), gdelt-checkpoints (Spark streaming).
+apiVersion: batch/v1
+kind: Job
+metadata: {name: minio-buckets, namespace: gdelt}
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          image: bitnamilegacy/minio:2025.5.24
+          envFrom: [{secretRef: {name: minio-credentials}}]
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              export HOME=/tmp
+              MC=/opt/bitnami/minio-client/bin/mc
+              $MC alias set m http://minio.gdelt.svc.cluster.local:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+              $MC mb --ignore-existing --with-lock m/gdelt-raw
+              $MC retention set --default GOVERNANCE 36500d m/gdelt-raw
+              for b in gdelt-state gdelt-warehouse gdelt-checkpoints; do $MC mb --ignore-existing m/$b; done
+              $MC ls m

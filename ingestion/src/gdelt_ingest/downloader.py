@@ -2,12 +2,13 @@
 
 Usage:
   python -m gdelt_ingest.downloader backfill --start 2026-11-01 --end 2026-11-08
+  python -m gdelt_ingest.downloader backfill --start ... --end ... --kinds export,mentions,gkg
   python -m gdelt_ingest.downloader latest          # poll lastupdate.txt once
   python -m gdelt_ingest.downloader latest --loop   # poll every 15 minutes
 
 Files are downloaded once (skipped if already present), MD5-verified against
 the GDELT master list, and stored write-once under
-``s3://gdelt-raw/{export|mentions}/YYYY/MM/DD/<file>``.
+``s3://gdelt-raw/{export|mentions|gkg}/YYYY/MM/DD/<file>``.
 """
 from __future__ import annotations
 
@@ -15,17 +16,26 @@ import argparse
 import hashlib
 import io
 import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import requests
 
 from . import config, storage
 
 log = logging.getLogger("downloader")
-KINDS = ("export", "mentions")
+KINDS = ("export", "mentions", "gkg")
+_local = threading.local()
+
+
+def _session() -> requests.Session:
+    # requests.Session is not guaranteed thread-safe: one per worker thread.
+    if not hasattr(_local, "s"):
+        _local.s = requests.Session()
+    return _local.s
 
 
 @dataclass(frozen=True)
@@ -71,13 +81,13 @@ def fetch_listing(url: str) -> list[Entry]:
     return parse_listing(r.text)
 
 
-def ingest_one(mc, entry: Entry, session: requests.Session) -> str:
+def ingest_one(mc, entry: Entry) -> str:
     key = storage.raw_key(entry.fname)
     if storage.exists(mc, config.RAW_BUCKET, key):
         return "skipped"
     for attempt in range(1, 4):
         try:
-            r = session.get(entry.url, timeout=120)
+            r = _session().get(entry.url, timeout=300)
             r.raise_for_status()
             body = r.content
             if hashlib.md5(body).hexdigest() != entry.md5:
@@ -96,9 +106,8 @@ def run(entries: list[Entry], workers: int = 4) -> dict:
     mc = storage.client()
     storage.ensure_raw_bucket(mc)
     stats = {"downloaded": 0, "skipped": 0, "failed": 0}
-    session = requests.Session()
     with ThreadPoolExecutor(workers) as ex:
-        for i, res in enumerate(ex.map(lambda e: ingest_one(mc, e, session), entries), 1):
+        for i, res in enumerate(ex.map(lambda e: ingest_one(mc, e), entries), 1):
             stats[res] += 1
             if i % 50 == 0 or i == len(entries):
                 log.info("progress %d/%d %s", i, len(entries), stats)
@@ -112,10 +121,11 @@ def main() -> int:
     b = sub.add_parser("backfill")
     b.add_argument("--start", required=True, type=date.fromisoformat)
     b.add_argument("--end", required=True, type=date.fromisoformat, help="exclusive")
-    b.add_argument("--kinds", default="export,mentions")
+    b.add_argument("--kinds", default="export,mentions,gkg")
     b.add_argument("--workers", type=int, default=4)
     l = sub.add_parser("latest")
     l.add_argument("--loop", action="store_true")
+    l.add_argument("--kinds", default="export,mentions,gkg")
     a = ap.parse_args()
 
     if a.cmd == "backfill":
@@ -129,8 +139,9 @@ def main() -> int:
         return 1 if stats["failed"] else 0
 
     while True:
-        stats = run(fetch_listing(config.LASTUPDATE))
-        log.info("latest %s @ %s", stats, datetime.utcnow().isoformat())
+        kinds = tuple(a.kinds.split(","))
+        stats = run([e for e in fetch_listing(config.LASTUPDATE) if e.kind in kinds])
+        log.info("latest %s @ %s", stats, datetime.now(timezone.utc).isoformat())
         if not a.loop:
             return 1 if stats["failed"] else 0
         time.sleep(900)

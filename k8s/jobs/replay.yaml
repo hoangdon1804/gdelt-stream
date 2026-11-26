@@ -1,5 +1,6 @@
-# kubectl delete job gdelt-replay -n gdelt --ignore-not-found; kubectl apply -f k8s/jobs/replay.yaml
-# --speedup 900 = 1 file/s; use --rate N for fixed rec/s throughput tests.
+# kubectl -n gdelt delete job gdelt-replay --ignore-not-found; kubectl apply -f k8s/jobs/replay.yaml
+# --speedup 900 = one 15-min interval per second; --rate N = fixed rec/s (throughput tests);
+# --speedup 0 = as fast as possible (historical load).
 apiVersion: batch/v1
 kind: Job
 metadata: {name: gdelt-replay, namespace: gdelt}
@@ -10,7 +11,13 @@ spec:
       restartPolicy: Never
       containers:
         - name: producer
-          image: gdelt-ingest:0.1.0
+          image: gdelt-ingest:0.2.0
           imagePullPolicy: IfNotPresent
-          args: ["gdelt_ingest.producer", "--start", "2026-10-30", "--end", "2026-11-01", "--speedup", "900"]
-          envFrom: [{configMapRef: {name: ingest-env}}]
+          args: ["gdelt_ingest.producer", "--start", "2026-11-20", "--end", "2026-11-24", "--speedup", "900"]
+          envFrom:
+            - configMapRef: {name: ingest-env}
+          env:
+            - name: MINIO_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+            - name: MINIO_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}

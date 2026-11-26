@@ -30,6 +30,7 @@ spec:
   template:
     metadata: {labels: {app: kafka}}
     spec:
+      securityContext: {fsGroup: 1000}
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -61,6 +62,10 @@ spec:
             - {name: KAFKA_MIN_INSYNC_REPLICAS, value: "2"}
             - {name: KAFKA_NUM_PARTITIONS, value: "6"}
             - {name: KAFKA_LOG_RETENTION_HOURS, value: "168"}
+            # Must point into the PVC (image default is /tmp/kraft-combined-logs,
+            # which would lose all data on pod restart).
+            - {name: KAFKA_LOG_DIRS, value: "/var/lib/kafka/data/logs"}
+            - {name: KAFKA_MESSAGE_MAX_BYTES, value: "2000000"}
             - {name: KAFKA_HEAP_OPTS, value: "-Xms512m -Xmx1g"}
           ports:
             - {name: internal, containerPort: 9092}
@@ -98,4 +103,5 @@ spec:
               K=/opt/kafka/bin/kafka-topics.sh
               $K --bootstrap-server $B --create --if-not-exists --topic gdelt.events   --partitions 6 --replication-factor 3
               $K --bootstrap-server $B --create --if-not-exists --topic gdelt.mentions --partitions 6 --replication-factor 3
+              $K --bootstrap-server $B --create --if-not-exists --topic gdelt.gkg      --partitions 6 --replication-factor 3
               $K --bootstrap-server $B --list

@@ -5,7 +5,7 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
 
 | | Người | Tuần (theo milestone chung) | Phạm vi | Bàn giao cho người sau |
 |---|---|---|---|---|
-| **1** | Hoàng Đôn | W1–W5 | Hạ tầng + Ingestion + Raw/Bronze | K8s cluster chạy, Kafka có topic `gdelt.events`/`gdelt.mentions`, MinIO có raw layer bất biến |
+| **1** | Hoàng Đôn | W1–W5 | Hạ tầng + Ingestion + Raw/Bronze | K8s cluster chạy, Kafka có topic `gdelt.events`/`gdelt.mentions`/`gdelt.gkg`, MinIO có raw layer bất biến |
 | **2** | Thành viên 2 | W5–W9 | Streaming processing + Silver/Gold (Iceberg) + serving | Bảng Iceberg Silver/Gold, ClickHouse/Druid có dữ liệu near-real-time |
 | **3** | Thành viên 3 | W8–W12 | Dashboard + thí nghiệm + báo cáo | Dashboard, kết quả thí nghiệm, báo cáo, slide, demo |
 
@@ -16,7 +16,10 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
   (`infra/`, `k8s/`, `docs/cluster-setup.md`)
 - [x] W3–4: downloader tự động, MD5-verify, ghi 1 lần (object lock) vào `gdelt-raw`; producer replay vào Kafka
   có điều khiển tốc độ (`ingestion/`)
-- [x] Unit test (6) + smoke test cục bộ: 96 file → 59 805 bản ghi → Kafka, idempotent, xoá raw bị chặn
+- [x] Unit test + smoke test cục bộ: 288 file (1 ngày × 3 loại) → 472 k bản ghi → Kafka, idempotent, xoá raw bị chặn,
+  resume từ checkpoint sau khi kill
+- [x] Rà soát (v0.2): Kafka log dir nằm trong PVC, MinIO phân tán chịu lỗi 1 node, thêm GKG (bắt buộc cho
+  phân tích themes), replay xen kẽ theo timestamp, live mode, kiểm tra lỗi delivery, mật khẩu trong Secret, mạng qua Tailscale
 - [ ] **Việc cần làm trên máy thật (cần sudo/VM của bạn):** chạy `infra/*.sh`, `scripts/deploy.sh`,
   backfill ~1–3 tháng (xem `docs/cluster-setup.md`) — mình không có quyền cài k3s/VM từ phiên này.
 

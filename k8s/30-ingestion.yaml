@@ -1,12 +1,23 @@
-# Ingestion workloads. Build & load the image first (see scripts/build-image.sh).
+# Ingestion workloads. Build & load the image first (scripts/build-image.sh).
 # - gdelt-latest : CronJob every 15 min, pulls the newest GDELT files into Bronze.
+# - gdelt-live   : Deployment, follows new Bronze files and publishes them to
+#                  Kafka (checkpointed in s3://gdelt-state/producer/live.json).
 # One-off jobs (backfill / replay) live in k8s/jobs/ and are applied on demand.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ingest-env, namespace: gdelt}
+data:
+  MINIO_ENDPOINT: minio.gdelt.svc.cluster.local:9000
+  KAFKA_BOOTSTRAP: kafka.gdelt.svc.cluster.local:9092
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata: {name: gdelt-latest, namespace: gdelt}
 spec:
   schedule: "*/15 * * * *"
   concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       template:
@@ -14,16 +25,37 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: downloader
-              image: gdelt-ingest:0.1.0
+              image: gdelt-ingest:0.2.0
               imagePullPolicy: IfNotPresent
               args: ["gdelt_ingest.downloader", "latest"]
-              envFrom: [{configMapRef: {name: ingest-env}}]
+              envFrom:
+                - configMapRef: {name: ingest-env}
+              env:
+                - name: MINIO_ACCESS_KEY
+                  valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+                - name: MINIO_SECRET_KEY
+                  valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata: {name: ingest-env, namespace: gdelt}
-data:
-  MINIO_ENDPOINT: minio.gdelt.svc.cluster.local:9000
-  KAFKA_BOOTSTRAP: kafka.gdelt.svc.cluster.local:9092
-  MINIO_ACCESS_KEY: minioadmin
-  MINIO_SECRET_KEY: change-me-minio
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gdelt-live, namespace: gdelt}
+spec:
+  replicas: 0   # scale to 1 for live mode; keep 0 while running replay experiments
+  selector: {matchLabels: {app: gdelt-live}}
+  template:
+    metadata: {labels: {app: gdelt-live}}
+    spec:
+      containers:
+        - name: producer
+          image: gdelt-ingest:0.2.0
+          imagePullPolicy: IfNotPresent
+          # --start is only used on first run; afterwards the checkpoint wins.
+          args: ["gdelt_ingest.producer", "--start", "2026-11-24", "--speedup", "0",
+                 "--follow", "--state-key", "live"]
+          envFrom:
+            - configMapRef: {name: ingest-env}
+          env:
+            - name: MINIO_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+            - name: MINIO_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}

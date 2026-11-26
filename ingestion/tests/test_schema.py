@@ -1,11 +1,13 @@
 import io, zipfile
 from gdelt_ingest import schema, downloader, storage
-from gdelt_ingest.producer import iter_records
+from gdelt_ingest.producer import iter_lines
 
 
 def test_column_counts():
     assert len(schema.EVENT_COLUMNS) == 61
     assert len(schema.MENTION_COLUMNS) == 16
+    assert len(schema.GKG_COLUMNS) == 27
+    assert set(schema.GKG_KEEP) <= set(schema.GKG_COLUMNS)
 
 
 def _event_line(**over):
@@ -30,6 +32,19 @@ def test_parse_event_malformed():
     assert schema.parse_line("a\tb\tc\n", "export") is None
     assert schema.parse_line(_event_line(DATEADDED="garbage"), "export") is None
     assert schema.parse_line(_event_line(GLOBALEVENTID=""), "export") is None
+    # an embedded tab shifts columns -> row is rejected, not silently truncated
+    assert schema.parse_line(_event_line().rstrip("\n") + "\textra", "export") is None
+
+
+def test_parse_gkg_keeps_subset():
+    vals = [""] * 27
+    vals[0], vals[1], vals[3] = "20261124063000-0", "20261124063000", "bbc.co.uk"
+    vals[7] = "ECON_TAXATION;WB_904_HOUSING_MARKETS;"
+    vals[17] = "wc:685,c1.1:1"  # GCAM (dropped)
+    r = schema.parse_line("\t".join(vals), "gkg")
+    assert r["GKGRECORDID"] == "20261124063000-0"
+    assert r["Themes"].startswith("ECON_TAXATION")
+    assert "GCAM" not in r and r["event_time"] == "2026-11-24T06:30:00+00:00"
 
 
 def test_parse_mention_with_missing_trailing_col():
@@ -41,11 +56,12 @@ def test_parse_mention_with_missing_trailing_col():
 def test_listing_and_keys():
     txt = ("1 aa http://data.gdeltproject.org/gdeltv2/20261124063000.export.CSV.zip\n"
            "2 bb http://data.gdeltproject.org/gdeltv2/20261124063000.gkg.csv.zip\n"
+           "2 bb http://data.gdeltproject.org/gdeltv2/20261124063000.other.txt\n"
            "3 cc http://data.gdeltproject.org/gdeltv2/20261125000000.mentions.CSV.zip\n\n")
     es = downloader.parse_listing(txt)
-    assert [e.kind for e in es] == ["export", "mentions"]
+    assert [e.kind for e in es] == ["export", "gkg", "mentions"]
     from datetime import date
-    assert len(downloader.filter_range(es, date(2026, 11, 24), date(2026, 11, 25))) == 1
+    assert len(downloader.filter_range(es, date(2026, 11, 24), date(2026, 11, 25))) == 2
     assert storage.raw_key(es[0].fname) == "export/2026/11/24/20261124063000.export.CSV.zip"
 
 
@@ -53,4 +69,4 @@ def test_iter_records_zip():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("x.export.CSV", _event_line() + _event_line(GLOBALEVENTID="5"))
-    assert len(list(iter_records(buf.getvalue(), "export"))) == 2
+    assert len(list(iter_lines(buf.getvalue()))) == 2

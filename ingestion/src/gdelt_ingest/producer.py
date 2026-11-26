@@ -8,7 +8,7 @@ Usage:
   # as fast as possible
   python -m gdelt_ingest.producer --start ... --end ... --speedup 0
   # live: replay from --start, then keep following new raw files (checkpointed)
-  python -m gdelt_ingest.producer --start 2026-11-24 --follow --state-key live
+  python -m gdelt_ingest.producer --start today --follow --state-key live
 
 Ordering: files of all requested kinds are grouped by their 15-minute
 timestamp and replayed group by group, so events, mentions and GKG records of
@@ -146,17 +146,35 @@ class Replayer:
             raise RuntimeError(f"{self.failed} records were not delivered")
 
 
+def group_ready(ts: str, files: list[tuple[str, str]], kinds: list[str], grace_min: float,
+                now: datetime | None = None) -> bool:
+    """Live mode: publish a 15-min group only when every kind has arrived, or once the
+    group is older than `grace_min` (GDELT occasionally publishes one kind late or never)."""
+    if {k for k, _ in files} >= set(kinds):
+        return True
+    now = now or datetime.now(timezone.utc)
+    age = now - datetime.strptime(ts, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    return age > timedelta(minutes=grace_min)
+
+
+def parse_day(s: str) -> date:
+    """ISO date or 'today' (UTC)."""
+    return datetime.now(timezone.utc).date() if s == "today" else date.fromisoformat(s)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--start", required=True, type=date.fromisoformat)
-    ap.add_argument("--end", type=date.fromisoformat, help="exclusive; default: tomorrow (UTC)")
+    ap.add_argument("--start", required=True, type=parse_day, help="YYYY-MM-DD or 'today'")
+    ap.add_argument("--end", type=parse_day, help="exclusive; default: tomorrow (UTC)")
     ap.add_argument("--kinds", default="export,mentions,gkg")
     ap.add_argument("--speedup", type=float, default=900)
     ap.add_argument("--rate", type=float, default=0)
     ap.add_argument("--loops", type=int, default=1, help="replay the range N times (load tests)")
     ap.add_argument("--follow", action="store_true", help="keep polling for new raw files")
     ap.add_argument("--poll-seconds", type=int, default=60)
+    ap.add_argument("--grace-minutes", type=float, default=45,
+                    help="follow mode: wait this long for missing kinds of a group")
     ap.add_argument("--state-key", help="checkpoint name; resume after the last completed group")
     a = ap.parse_args()
 
@@ -179,6 +197,9 @@ def main() -> int:
         groups = list_groups(mc, kinds, a.start, a.end or tomorrow(), after)
         log.info("loop %d: %d timestamp groups", loop + 1, len(groups))
         for ts, files in groups:
+            if a.follow and not group_ready(ts, files, kinds, a.grace_minutes):
+                log.info("%s incomplete %s, waiting", ts, sorted({k for k, _ in files}))
+                break
             r.replay_group(ts, files)
             if a.state_key:
                 r.flush()
@@ -190,6 +211,8 @@ def main() -> int:
         time.sleep(a.poll_seconds)
         start = (datetime.strptime(last_ts[:8], "%Y%m%d").date() if last_ts else a.start)
         for ts, files in list_groups(mc, kinds, start, tomorrow(), last_ts):
+            if not group_ready(ts, files, kinds, a.grace_minutes):
+                break  # keep order: later groups wait too
             r.replay_group(ts, files)
             r.flush()
             if a.state_key:

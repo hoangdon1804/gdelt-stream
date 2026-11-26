@@ -12,6 +12,8 @@ import os
 
 DS = {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboards")
+# Display timezone (data is stored in UTC; Grafana converts for display).
+TZ = "Asia/Ho_Chi_Minh"
 # Query result format of the ClickHouse plugin: 0 = time series, 1 = table.
 TS, TABLE = 0, 1
 
@@ -48,6 +50,12 @@ class Board:
                           "queryType": "table" if fmt == TABLE else "timeseries",
                           "rawSql": " ".join(sql.split())}]}
         p.update(extra)
+        if ptype == "table":
+            # Grafana right-aligns unit-less numbers with CSS direction:rtl, which Firefox
+            # renders as "2.47-". An explicit unit avoids that code path.
+            fc = p.setdefault("fieldConfig", {"defaults": {}, "overrides": []})
+            fc["overrides"].insert(0, {"matcher": {"id": "byType", "options": "number"},
+                                       "properties": [{"id": "unit", "value": "none"}]})
         if ptype == "timeseries":  # break lines across gaps instead of joining them
             fc = p.setdefault("fieldConfig", {"defaults": {}, "overrides": []})
             fc["defaults"].setdefault("custom", {}).setdefault("insertNulls", self.gap_ms)
@@ -79,7 +87,7 @@ def custom_var(name, label, values, default, multi=False, include_all=False):
 
 def dashboard(uid, title, board, time_from, variables=(), refresh="10s", desc=""):
     return {"uid": uid, "title": title, "description": desc, "tags": ["gdelt"],
-            "timezone": "utc", "schemaVersion": 39, "version": 1, "editable": True,
+            "timezone": TZ, "schemaVersion": 39, "version": 1, "editable": True,
             "refresh": refresh, "time": {"from": time_from, "to": "now"},
             "templating": {"list": list(variables)}, "panels": board.panels,
             "links": [{"title": "Dashboards", "type": "dashboards", "tags": ["gdelt"],
@@ -94,7 +102,7 @@ def color_thresholds(*steps):
 # ---------------------------------------------------------------------------
 def analytics():
     b = Board(gap_ms=1800000)  # 15-min buckets: break only on gaps > 30 min
-    b.row("Tổng quan (theo khoảng thời gian đang chọn, event time)")
+    b.row("Tổng quan (theo khoảng thời gian đang chọn · giờ Việt Nam, UTC+7)")
     stat = {"options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "/.*/"},
                         "colorMode": "value", "graphMode": "none", "textMode": "value"}}
     blue = {"fieldConfig": {"defaults": {"color": {"mode": "fixed", "fixedColor": "#5794F2"}},
@@ -108,9 +116,14 @@ def analytics():
     b.panel("stat", "Lượt nhắc (mentions)",
             "SELECT count() FROM gdelt.silver_mentions FINAL WHERE $__timeFilter(event_time)",
             w=5, h=4, **stat, **blue)
-    b.panel("stat", "Event time mới nhất",
-            "SELECT toString(max(event_time)) AS newest FROM gdelt.silver_events",
-            w=5, h=4, **stat, **blue)
+    b.panel("stat", "Event time mới nhất (giờ VN)",
+            "SELECT toUnixTimestamp(max(event_time)) * 1000 AS newest FROM gdelt.silver_events",
+            w=5, h=4, desc="Mốc 15 phút của file GDELT mới nhất đã vào hệ thống. GDELT công bố "
+                           "15 phút/lần nên luôn chậm hơn đồng hồ 0–30 phút.",
+            options=dict(stat["options"]),
+            fieldConfig={"defaults": {"unit": "dateTimeAsIso",
+                                      "color": {"mode": "fixed", "fixedColor": "#5794F2"}},
+                         "overrides": []})
     b.panel("stat", "Latency p95 (15 phút gần nhất)",
             "SELECT quantile(0.95)(dateDiff('millisecond', ingest_ts, inserted_at)) / 1000 AS p95 "
             "FROM gdelt.silver_events WHERE inserted_at > now() - INTERVAL 15 MINUTE",

@@ -46,8 +46,13 @@ Console MinIO: `http://<node>:30901`. Đổi mật khẩu mặc định `change-
 ```
 
 ## Chạy thử cục bộ (không phải bản nộp)
-Nhanh nhất: `cd dev && docker compose up -d && ../scripts/demo-live.sh`, rồi mở Grafana ở http://localhost:3000
-(xem không cần đăng nhập; `admin` / `admin` để sửa). Thí nghiệm: `ingestion/.venv/bin/python experiments/run.py all`.
+**Một lệnh:** `cd dev && docker compose up -d` chạy toàn bộ: Kafka, MinIO, Postgres, ClickHouse, Grafana,
+Spark silver + gold, và **chế độ live** (`downloader` tải bù 24 h rồi cứ 5' kiểm tra GDELT; `producer-live`
+đẩy nhóm 15' mới vào Kafka khi đủ 3 loại file, tối đa chờ 45'). Grafana: http://localhost:3000 (giờ Việt Nam;
+xem không cần đăng nhập, `admin` / `admin` để sửa). Demo replay nhanh 1 ngày: `../scripts/demo-live.sh`.
+Xem log: `docker compose logs -f producer-live spark-silver`. Dừng: `docker compose stop`.
+Thí nghiệm (dừng Spark của compose trước để đủ RAM: `docker compose stop spark-silver spark-gold`):
+`ingestion/.venv/bin/python experiments/run.py all`.
 
 Máy 16 GB: chạy Spark với `--memory 2500m` (ví dụ `docker run -d --memory 2500m --name gdelt-silver ...`) và
 `stream_gold.py --windows 15m`; không chạy `batch_gold.py` song song với 2 job streaming. Thiếu giới hạn này,

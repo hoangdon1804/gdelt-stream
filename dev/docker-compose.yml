@@ -1,4 +1,5 @@
-# LOCAL DEV / SMOKE TEST ONLY. The real deployment is Kubernetes (see k8s/).
+# LOCAL DEV / DEMO ONLY (single machine). The real deployment is Kubernetes (see k8s/).
+# `docker compose up -d` starts everything incl. live mode; Grafana: http://localhost:3000
 services:
   minio:
     # Official minio/minio images were discontinued on Docker Hub; the
@@ -37,3 +38,69 @@ services:
     environment: {CLICKHOUSE_PASSWORD: changeme, GF_SECURITY_ADMIN_PASSWORD: admin}
     ports: ["3000:3000"]
     depends_on: [clickhouse]
+
+  # ---- one-shot bootstrap (idempotent) ------------------------------------
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on: [kafka]
+    restart: "no"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        for t in gdelt.events gdelt.mentions gdelt.gkg; do
+          until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 6; do sleep 3; done
+        done
+  minio-init:
+    image: bitnamilegacy/minio:2025.5.24
+    depends_on: [minio]
+    restart: "no"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        export HOME=/tmp
+        until mc alias set m http://minio:9000 minioadmin minioadmin; do sleep 3; done
+        mc mb --ignore-existing m/gdelt-warehouse m/gdelt-checkpoints m/gdelt-state
+
+  # ---- streaming processing (Spark local mode, memory-capped) -------------
+  spark-silver:
+    image: gdelt-spark:0.1.0
+    build: ../processing
+    env_file: spark.env
+    command: ["stream_silver.py"]
+    mem_limit: 2500m
+    restart: unless-stopped
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}
+      postgres: {condition: service_started}
+      clickhouse: {condition: service_started}
+  spark-gold:
+    image: gdelt-spark:0.1.0
+    env_file: spark.env
+    command: ["stream_gold.py", "--windows", "15m"]
+    mem_limit: 2500m
+    restart: unless-stopped
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}
+      clickhouse: {condition: service_started}
+
+  # ---- live ingestion: GDELT -> MinIO (raw) -> Kafka ----------------------
+  downloader:
+    image: gdelt-ingest:0.2.0
+    build: ../ingestion
+    command: ["gdelt_ingest.downloader", "live", "--catchup-hours", "24", "--poll-seconds", "300"]
+    environment: {MINIO_ENDPOINT: "minio:9000"}
+    restart: unless-stopped
+    depends_on: [minio]
+  producer-live:
+    image: gdelt-ingest:0.2.0
+    build: ../ingestion
+    # first start: today 00:00 UTC; afterwards resumes from s3://gdelt-state/producer/live.json
+    command: ["gdelt_ingest.producer", "--start", "today", "--speedup", "0", "--follow",
+              "--poll-seconds", "30", "--state-key", "live"]
+    environment: {MINIO_ENDPOINT: "minio:9000", KAFKA_BOOTSTRAP: "kafka:9092"}
+    restart: unless-stopped
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}

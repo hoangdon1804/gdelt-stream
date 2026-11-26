@@ -70,3 +70,23 @@ def test_iter_records_zip():
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("x.export.CSV", _event_line() + _event_line(GLOBALEVENTID="5"))
     assert len(list(iter_lines(buf.getvalue()))) == 2
+
+
+def test_recent_filter():
+    from datetime import datetime, timezone
+    es = downloader.parse_listing(
+        "1 a http://x/20261126060000.export.CSV.zip\n1 b http://x/20261126074500.export.CSV.zip\n")
+    now = datetime(2026, 11, 26, 8, 0, tzinfo=timezone.utc)
+    assert [e.ts for e in downloader.recent(es, 1, now)] == ["20261126074500"]
+
+
+def test_group_ready():
+    from datetime import datetime, timezone
+    from gdelt_ingest.producer import group_ready
+    kinds = ["export", "mentions", "gkg"]
+    now = datetime(2026, 11, 26, 8, 20, tzinfo=timezone.utc)
+    partial = [("gkg", "k")]
+    assert not group_ready("20261126081500", partial, kinds, 45, now)      # young, incomplete
+    assert group_ready("20261126070000", partial, kinds, 45, now)          # past grace
+    full = [("export", "a"), ("mentions", "b"), ("gkg", "c")]
+    assert group_ready("20261126081500", full, kinds, 45, now)

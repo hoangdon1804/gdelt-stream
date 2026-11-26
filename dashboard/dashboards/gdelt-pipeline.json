@@ -5,7 +5,7 @@
  "tags": [
   "gdelt"
  ],
- "timezone": "utc",
+ "timezone": "Asia/Ho_Chi_Minh",
  "schemaVersion": 39,
  "version": 1,
  "editable": true,
@@ -390,7 +390,24 @@
      "queryType": "table",
      "rawSql": "SELECT query_name, max(ts) AS last_batch_at, argMax(batch_id, ts) AS batch, round(argMax(processed_rows_per_second, ts)) AS rows_per_s, argMax(trigger_execution_ms, ts) AS batch_ms, argMax(max_offsets_behind_latest, ts) AS lag, argMax(state_rows, ts) AS state_rows, argMax(watermark, ts) AS watermark FROM gdelt.stream_progress GROUP BY query_name ORDER BY query_name"
     }
-   ]
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     }
+    ]
+   }
   }
  ],
  "links": [

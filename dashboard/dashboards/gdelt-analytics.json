@@ -5,7 +5,7 @@
  "tags": [
   "gdelt"
  ],
- "timezone": "utc",
+ "timezone": "Asia/Ho_Chi_Minh",
  "schemaVersion": 39,
  "version": 1,
  "editable": true,
@@ -120,7 +120,7 @@
  "panels": [
   {
    "type": "row",
-   "title": "Tổng quan (theo khoảng thời gian đang chọn, event time)",
+   "title": "Tổng quan (theo khoảng thời gian đang chọn · giờ Việt Nam, UTC+7)",
    "id": 1,
    "collapsed": false,
    "gridPos": {
@@ -280,13 +280,13 @@
   },
   {
    "type": "stat",
-   "title": "Event time mới nhất",
+   "title": "Event time mới nhất (giờ VN)",
    "id": 5,
    "datasource": {
     "type": "grafana-clickhouse-datasource",
     "uid": "clickhouse"
    },
-   "description": "",
+   "description": "Mốc 15 phút của file GDELT mới nhất đã vào hệ thống. GDELT công bố 15 phút/lần nên luôn chậm hơn đồng hồ 0–30 phút.",
    "gridPos": {
     "h": 4,
     "w": 5,
@@ -303,7 +303,7 @@
      "editorType": "sql",
      "format": 1,
      "queryType": "table",
-     "rawSql": "SELECT toString(max(event_time)) AS newest FROM gdelt.silver_events"
+     "rawSql": "SELECT toUnixTimestamp(max(event_time)) * 1000 AS newest FROM gdelt.silver_events"
     }
    ],
    "options": {
@@ -319,6 +319,7 @@
    },
    "fieldConfig": {
     "defaults": {
+     "unit": "dateTimeAsIso",
      "color": {
       "mode": "fixed",
       "fixedColor": "#5794F2"
@@ -592,7 +593,24 @@
      "queryType": "table",
      "rawSql": "SELECT country, sum(events) AS events, round(avg(avg_tone), 2) AS tone, round(avg(avg_goldstein), 2) AS goldstein FROM gdelt.gold_event_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) AND country != '' GROUP BY country ORDER BY events DESC LIMIT 25"
     }
-   ]
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "type": "row",
@@ -638,6 +656,30 @@
    "fieldConfig": {
     "defaults": {},
     "overrides": [
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     },
      {
       "matcher": {
        "id": "byName",
@@ -710,6 +752,30 @@
    "fieldConfig": {
     "defaults": {},
     "overrides": [
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     },
      {
       "matcher": {
        "id": "byName",
@@ -866,7 +932,24 @@
      "queryType": "table",
      "rawSql": "SELECT term AS theme, sum(docs) AS docs, round(avg(avg_tone), 2) AS tone FROM gdelt.gold_term_counts FINAL WHERE window_size = '15m' AND term_type = 'theme' AND $__timeFilter(window_start) GROUP BY term ORDER BY docs DESC LIMIT 25"
     }
-   ]
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     }
+    ]
+   }
   },
   {
    "type": "table",
@@ -895,7 +978,24 @@
      "queryType": "table",
      "rawSql": "SELECT source, sum(mentions) AS mentions, sum(events) AS events, round(avg(avg_doc_tone), 2) AS tone FROM gdelt.gold_source_counts FINAL WHERE window_size = '15m' AND $__timeFilter(window_start) GROUP BY source ORDER BY mentions DESC LIMIT 25"
     }
-   ]
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byType",
+       "options": "number"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       }
+      ]
+     }
+    ]
+   }
   }
  ],
  "links": [

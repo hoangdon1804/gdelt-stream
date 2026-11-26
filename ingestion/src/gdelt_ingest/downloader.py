@@ -5,6 +5,7 @@ Usage:
   python -m gdelt_ingest.downloader backfill --start ... --end ... --kinds export,mentions,gkg
   python -m gdelt_ingest.downloader latest          # poll lastupdate.txt once
   python -m gdelt_ingest.downloader latest --loop   # poll every 15 minutes
+  python -m gdelt_ingest.downloader live --catchup-hours 24   # catch up, then poll every 5 min
 
 Files are downloaded once (skipped if already present), MD5-verified against
 the GDELT master list, and stored write-once under
@@ -20,7 +21,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 
@@ -75,6 +76,13 @@ def filter_range(entries: list[Entry], start: date, end: date) -> list[Entry]:
     return sorted((x for x in entries if s <= x.ts < e), key=lambda x: (x.ts, x.kind))
 
 
+def recent(entries: list[Entry], hours: float, now: datetime | None = None) -> list[Entry]:
+    """Entries whose file timestamp is within the last `hours` (UTC)."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = (now - timedelta(hours=hours)).strftime("%Y%m%d%H%M%S")
+    return sorted((e for e in entries if e.ts >= cutoff), key=lambda x: (x.ts, x.kind))
+
+
 def fetch_listing(url: str) -> list[Entry]:
     r = requests.get(url, timeout=120)
     r.raise_for_status()
@@ -126,10 +134,32 @@ def main() -> int:
     l = sub.add_parser("latest")
     l.add_argument("--loop", action="store_true")
     l.add_argument("--kinds", default="export,mentions,gkg")
+    v = sub.add_parser("live", help="catch up on the last N hours, then poll lastupdate.txt")
+    v.add_argument("--catchup-hours", type=float, default=24)
+    v.add_argument("--poll-seconds", type=int, default=300)
+    v.add_argument("--kinds", default="export,mentions,gkg")
+    v.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
+    kinds = tuple(a.kinds.split(","))
+
+    if a.cmd == "live":
+        # Catch-up uses the master list (MD5s for every file); it runs only at start-up
+        # because the list is ~100 MB. Afterwards lastupdate.txt is polled.
+        if a.catchup_hours > 0:
+            entries = [e for e in recent(fetch_listing(config.MASTERFILELIST), a.catchup_hours)
+                       if e.kind in kinds]
+            log.info("catch-up: %d files from the last %.0f h", len(entries), a.catchup_hours)
+            log.info("catch-up done %s", run(entries, a.workers))
+        while True:
+            try:
+                stats = run([e for e in fetch_listing(config.LASTUPDATE) if e.kind in kinds])
+                if stats["downloaded"] or stats["failed"]:
+                    log.info("latest %s", stats)
+            except Exception as exc:  # noqa: BLE001 - keep polling through network errors
+                log.warning("poll failed: %s", exc)
+            time.sleep(a.poll_seconds)
 
     if a.cmd == "backfill":
-        kinds = tuple(a.kinds.split(","))
         entries = [e for e in filter_range(fetch_listing(config.MASTERFILELIST), a.start, a.end)
                    if e.kind in kinds]
         log.info("%d files to ingest (%.1f MB compressed)", len(entries),
@@ -139,7 +169,6 @@ def main() -> int:
         return 1 if stats["failed"] else 0
 
     while True:
-        kinds = tuple(a.kinds.split(","))
         stats = run([e for e in fetch_listing(config.LASTUPDATE) if e.kind in kinds])
         log.info("latest %s @ %s", stats, datetime.now(timezone.utc).isoformat())
         if not a.loop:

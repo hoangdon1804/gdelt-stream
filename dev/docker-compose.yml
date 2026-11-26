@@ -89,7 +89,7 @@ services:
   downloader:
     image: gdelt-ingest:0.2.0
     build: ../ingestion
-    command: ["gdelt_ingest.downloader", "live", "--catchup-hours", "24", "--poll-seconds", "300"]
+    command: ["gdelt_ingest.downloader", "live", "--catchup-hours", "24", "--poll-seconds", "60"]
     environment: {MINIO_ENDPOINT: "minio:9000"}
     restart: unless-stopped
     depends_on: [minio]

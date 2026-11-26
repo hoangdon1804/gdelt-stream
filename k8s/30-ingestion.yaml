@@ -1,5 +1,6 @@
 # Ingestion workloads. Build & load the image first (scripts/build-image.sh).
-# - gdelt-latest : CronJob every 15 min, pulls the newest GDELT files into Bronze.
+# - gdelt-downloader: Deployment, pulls new GDELT files into Bronze every minute
+#                    (and re-fetches files GDELT published late).
 # - gdelt-live   : Deployment, follows new Bronze files and publishes them to
 #                  Kafka (checkpointed in s3://gdelt-state/producer/live.json).
 # One-off jobs (backfill / replay) live in k8s/jobs/ and are applied on demand.
@@ -10,31 +11,29 @@ data:
   MINIO_ENDPOINT: minio.gdelt.svc.cluster.local:9000
   KAFKA_BOOTSTRAP: kafka.gdelt.svc.cluster.local:9092
 ---
-apiVersion: batch/v1
-kind: CronJob
-metadata: {name: gdelt-latest, namespace: gdelt}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gdelt-downloader, namespace: gdelt}
 spec:
-  schedule: "*/15 * * * *"
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 2
-  failedJobsHistoryLimit: 3
-  jobTemplate:
+  replicas: 1
+  selector: {matchLabels: {app: gdelt-downloader}}
+  template:
+    metadata: {labels: {app: gdelt-downloader}}
     spec:
-      template:
-        spec:
-          restartPolicy: OnFailure
-          containers:
-            - name: downloader
-              image: gdelt-ingest:0.2.0
-              imagePullPolicy: IfNotPresent
-              args: ["gdelt_ingest.downloader", "latest"]
-              envFrom:
-                - configMapRef: {name: ingest-env}
-              env:
-                - name: MINIO_ACCESS_KEY
-                  valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
-                - name: MINIO_SECRET_KEY
-                  valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
+      containers:
+        - name: downloader
+          image: gdelt-ingest:0.2.0
+          imagePullPolicy: IfNotPresent
+          # catch up 24 h, then poll every minute; each poll also repairs files
+          # GDELT published late (last 6 h of the master list)
+          args: ["gdelt_ingest.downloader", "live", "--catchup-hours", "24", "--poll-seconds", "60"]
+          envFrom:
+            - configMapRef: {name: ingest-env}
+          env:
+            - name: MINIO_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_USER}}
+            - name: MINIO_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: minio-credentials, key: MINIO_ROOT_PASSWORD}}
 ---
 apiVersion: apps/v1
 kind: Deployment

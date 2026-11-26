@@ -226,8 +226,10 @@ def main() -> int:
     ap.add_argument("--loops", type=int, default=1, help="replay the range N times (load tests)")
     ap.add_argument("--follow", action="store_true", help="keep polling for new raw files")
     ap.add_argument("--poll-seconds", type=int, default=60)
-    ap.add_argument("--grace-minutes", type=float, default=90,
-                    help="follow mode: wait this long for missing kinds of a group")
+    ap.add_argument("--grace-minutes", type=float, default=20,
+                    help="follow mode: wait at most this long (after the group's timestamp) for "
+                         "missing kinds; afterwards publish what is there, the rest follows as "
+                         "late files")
     ap.add_argument("--late-hours", type=float, default=24,
                     help="follow mode: still publish files that arrive this late")
     ap.add_argument("--state-key", help="checkpoint name; resume after the last completed group")

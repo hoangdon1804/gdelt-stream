@@ -62,7 +62,7 @@ Mọi bảng gold đều có `max_ingest_ts` và `updated_at` để đo độ t�
 | Kafka → Iceberg silver | **exactly-once** | offset nằm trong checkpoint; Iceberg commit theo epoch, khi replay lại epoch thì bỏ qua commit trùng |
 | Kafka → ClickHouse silver/gold | at-least-once → **idempotent** | foreachBatch có thể chạy lại một batch; ReplacingMergeTree theo khoá tự nhiên (silver) hoặc `updated_at` (gold) gộp bản trùng; truy vấn dùng `FINAL` |
 | Trùng ở nguồn | loại trong watermark 6h (silver) / 2h (gold); batch dedupe toàn bộ | `dropDuplicatesWithinWatermark`, `dropDuplicates` |
-| Dữ liệu trễ | event_time < watermark → bị bỏ, đếm vào `rows_dropped_by_watermark` | watermark Gold 2h; live producer chờ nhóm đủ 3 loại file tới 90' và vẫn gửi file về muộn (quan sát thực tế: GDELT có lúc trễ khoảng 1h) |
+| Dữ liệu trễ | event_time < watermark → bị bỏ, đếm vào `rows_dropped_by_watermark` | watermark Gold 2h; live producer chờ nhóm đủ 3 loại file tối đa 20' và vẫn gửi file về muộn (quan sát thực tế: GDELT có lúc trễ khoảng 1h) |
 
 Event time = timestamp 15' của file GDELT (`DATEADDED` / `MentionTimeDate` / `DATE`). Processing time =
 `ingest_ts` (producer) → `inserted_at` / `updated_at` (ClickHouse).

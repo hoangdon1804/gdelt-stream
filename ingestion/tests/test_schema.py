@@ -90,3 +90,16 @@ def test_group_ready():
     assert group_ready("20261126070000", partial, kinds, 45, now)          # past grace
     full = [("export", "a"), ("mentions", "b"), ("gkg", "c")]
     assert group_ready("20261126081500", full, kinds, 45, now)
+
+
+def test_group_ready_uses_arrival_time():
+    from datetime import datetime, timezone
+    from gdelt_ingest.producer import group_ready
+    kinds = ["export", "mentions", "gkg"]
+    now = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
+    partial = [("export", "a")]
+    # old group (catch-up after an outage) whose first file landed 1 minute ago: wait
+    assert not group_ready("20261127000000", partial, kinds, 20, now,
+                           arrived=datetime(2026, 11, 30, 8, 59, tzinfo=timezone.utc))
+    assert group_ready("20261127000000", partial, kinds, 20, now,
+                       arrived=datetime(2026, 11, 30, 8, 30, tzinfo=timezone.utc))

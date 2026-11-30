@@ -53,9 +53,10 @@ def _ts_of(key: str) -> str:
     return key.rsplit("/", 1)[1].split(".")[0]
 
 
-def list_groups(mc, kinds: list[str], start: date, end: date,
-                after_ts: str = "") -> list[tuple[str, list[tuple[str, str]]]]:
-    """[(ts, [(kind, key), ...]), ...] for raw files with start <= ts < end, ts > after_ts."""
+def list_groups(mc, kinds: list[str], start: date, end: date, after_ts: str = "",
+                mtimes: dict | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
+    """[(ts, [(kind, key), ...]), ...] for raw files with start <= ts < end, ts > after_ts.
+    If `mtimes` is given it is filled with {key: time the file landed in Bronze}."""
     s, e = start.strftime("%Y%m%d000000"), end.strftime("%Y%m%d000000")
     groups: dict[str, list[tuple[str, str]]] = defaultdict(list)
     d = start
@@ -66,6 +67,8 @@ def list_groups(mc, kinds: list[str], start: date, end: date,
                 ts = _ts_of(o.object_name)
                 if s <= ts < e and ts > after_ts:
                     groups[ts].append((kind, o.object_name))
+                    if mtimes is not None:
+                        mtimes[o.object_name] = o.last_modified
         d += timedelta(days=1)
     order = {k: i for i, k in enumerate(kinds)}
     return [(ts, sorted(groups[ts], key=lambda x: order[x[0]])) for ts in sorted(groups)]
@@ -147,14 +150,17 @@ class Replayer:
 
 
 def group_ready(ts: str, files: list[tuple[str, str]], kinds: list[str], grace_min: float,
-                now: datetime | None = None) -> bool:
-    """Live mode: publish a 15-min group only when every kind has arrived, or once the
-    group is older than `grace_min` (GDELT occasionally publishes one kind late or never)."""
+                now: datetime | None = None, arrived: datetime | None = None) -> bool:
+    """Live mode: publish a 15-min group only when every kind has arrived, or once
+    `grace_min` minutes have passed since the group's first file landed in Bronze
+    (`arrived`; falls back to the group's own timestamp). Measuring from arrival
+    matters after an outage: a catch-up downloads old groups whose timestamps are
+    long past, but their remaining files are typically seconds away."""
     if {k for k, _ in files} >= set(kinds):
         return True
     now = now or datetime.now(timezone.utc)
-    age = now - datetime.strptime(ts, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-    return age > timedelta(minutes=grace_min)
+    ref = arrived or datetime.strptime(ts, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    return now - ref > timedelta(minutes=grace_min)
 
 
 def _tomorrow() -> date:
@@ -191,12 +197,14 @@ def follow(mc, r: "Replayer", kinds: list[str], a) -> None:
         if last_ts:
             start = min(datetime.strptime(last_ts[:8], "%Y%m%d").date(),
                         (now - timedelta(hours=a.late_hours)).date())
-        for ts, files in list_groups(mc, kinds, start, _tomorrow()):
+        mtimes: dict = {}
+        for ts, files in list_groups(mc, kinds, start, _tomorrow(), mtimes=mtimes):
             new = [(k, key) for k, key in files if key not in published]
             if not new:
                 continue
             if ts > last_ts:
-                if not group_ready(ts, files, kinds, a.grace_minutes, now):
+                arrived = min((mtimes[key] for _, key in files if mtimes.get(key)), default=None)
+                if not group_ready(ts, files, kinds, a.grace_minutes, now, arrived):
                     break  # keep event-time order: later groups wait too
             elif ts < cutoff:
                 continue

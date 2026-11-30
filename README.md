@@ -10,6 +10,7 @@ Nền tảng streaming phân tán trên Kubernetes (k3s) để phát hiện sự
 - Dung lượng & thí nghiệm: [docs/capacity-and-experiments.md](docs/capacity-and-experiments.md)
 - Xử lý streaming, Silver/Gold, serving, ngữ nghĩa xử lý: [docs/processing.md](docs/processing.md)
 - **Báo cáo kỹ thuật (kết quả thí nghiệm):** [docs/report.md](docs/report.md)
+- Vận hành, khởi động lại, khôi phục sau sự cố: [docs/operations.md](docs/operations.md)
 
 | Thư mục | Nội dung |
 |---|---|

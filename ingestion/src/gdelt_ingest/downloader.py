@@ -5,7 +5,7 @@ Usage:
   python -m gdelt_ingest.downloader backfill --start ... --end ... --kinds export,mentions,gkg
   python -m gdelt_ingest.downloader latest          # poll lastupdate.txt once
   python -m gdelt_ingest.downloader latest --loop   # poll every 15 minutes
-  python -m gdelt_ingest.downloader live --catchup-hours 24   # catch up, then poll every 5 min
+  python -m gdelt_ingest.downloader live              # catch up since the newest raw file, then poll
                                        # (each poll also repairs files GDELT published late)
 
 Files are downloaded once (skipped if already present), MD5-verified against
@@ -84,6 +84,19 @@ def recent(entries: list[Entry], hours: float, now: datetime | None = None) -> l
     return sorted((e for e in entries if e.ts >= cutoff), key=lambda x: (x.ts, x.kind))
 
 
+def auto_catchup_hours(mc, max_days: int = 7) -> float:
+    """Hours since the newest export file in Bronze (+1 h margin), clamped to [24 h, max_days]."""
+    now = datetime.now(timezone.utc)
+    for back in range(max_days + 1):
+        d = (now - timedelta(days=back)).strftime("%Y/%m/%d")
+        names = [o.object_name.rsplit("/", 1)[1]
+                 for o in mc.list_objects(config.RAW_BUCKET, prefix=f"export/{d}/", recursive=True)]
+        if names:
+            newest = datetime.strptime(max(names)[:14], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+            return min(max(24.0, (now - newest).total_seconds() / 3600 + 1), max_days * 24.0)
+    return max_days * 24.0
+
+
 def fetch_tail(url: str, nbytes: int) -> list[Entry]:
     """Last `nbytes` of a (chronological) listing via an HTTP Range request.
     The master list is ~130 MB; its tail (~30 KB per day) is all live mode needs."""
@@ -147,7 +160,9 @@ def main() -> int:
     l.add_argument("--loop", action="store_true")
     l.add_argument("--kinds", default="export,mentions,gkg")
     v = sub.add_parser("live", help="catch up on the last N hours, then poll lastupdate.txt")
-    v.add_argument("--catchup-hours", type=float, default=24)
+    v.add_argument("--catchup-hours", type=float, default=-1,
+                   help="hours to catch up at start-up; -1 (default) = since the newest file "
+                        "already in Bronze (min 24 h, max 7 days), so outages leave no gap")
     v.add_argument("--poll-seconds", type=int, default=300)
     v.add_argument("--repair-hours", type=float, default=6,
                    help="every poll, re-check the last N hours for files GDELT published late")
@@ -159,6 +174,8 @@ def main() -> int:
     if a.cmd == "live":
         # Catch-up uses the master list (MD5s for every file); it runs only at start-up
         # because the list is ~100 MB. Afterwards lastupdate.txt is polled.
+        if a.catchup_hours < 0:
+            a.catchup_hours = auto_catchup_hours(storage.client())
         if a.catchup_hours > 0:
             entries = [e for e in recent(fetch_listing(config.MASTERFILELIST), a.catchup_hours)
                        if e.kind in kinds]

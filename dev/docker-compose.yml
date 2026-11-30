@@ -2,12 +2,14 @@
 # `docker compose up -d` starts everything incl. live mode; Grafana: http://localhost:3000
 services:
   minio:
+    restart: unless-stopped   # come back with the machine/Docker
     # Official minio/minio images were discontinued on Docker Hub; the
     # bitnamilegacy mirror pins MinIO 2025.5.24.
     image: bitnamilegacy/minio:2025.5.24
     environment: {MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin, MINIO_DEFAULT_BUCKETS: ""}
     ports: ["9000:9000", "9001:9001"]
   kafka:
+    restart: unless-stopped   # come back with the machine/Docker
     image: apache/kafka:3.8.0
     ports: ["9094:9094"]
     environment:
@@ -23,16 +25,19 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
   postgres:   # Iceberg JDBC catalog
+    restart: unless-stopped   # come back with the machine/Docker
     image: postgres:16.4
     environment: {POSTGRES_USER: iceberg, POSTGRES_PASSWORD: iceberg, POSTGRES_DB: iceberg}
     ports: ["15432:5432"]
   clickhouse:
+    restart: unless-stopped   # come back with the machine/Docker
     image: clickhouse/clickhouse-server:24.8
     environment: {CLICKHOUSE_PASSWORD: changeme}
     ports: ["8123:8123"]
     volumes: ["../serving/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     ulimits: {nofile: {soft: 262144, hard: 262144}}
   grafana:
+    restart: unless-stopped   # come back with the machine/Docker
     image: gdelt-grafana:0.1.0
     build: ../dashboard
     environment: {CLICKHOUSE_PASSWORD: changeme, GF_SECURITY_ADMIN_PASSWORD: admin}
@@ -66,6 +71,12 @@ services:
     image: gdelt-spark:0.1.0
     build: ../processing
     env_file: spark.env
+    environment: &spark_run
+      # Checkpoint generation. A new root starts from the *latest* Kafka offsets
+      # (STARTING_OFFSETS only applies to a brand-new checkpoint). Generation
+      # "run-20261130" was created after the 26->30 Nov outage; see docs/operations.md.
+      CHECKPOINT_ROOT: s3a://gdelt-checkpoints/run-20261130
+      STARTING_OFFSETS: latest
     command: ["stream_silver.py"]
     mem_limit: 2500m
     restart: unless-stopped
@@ -77,6 +88,7 @@ services:
   spark-gold:
     image: gdelt-spark:0.1.0
     env_file: spark.env
+    environment: *spark_run
     command: ["stream_gold.py", "--windows", "15m"]
     mem_limit: 2500m
     restart: unless-stopped
@@ -89,7 +101,7 @@ services:
   downloader:
     image: gdelt-ingest:0.2.0
     build: ../ingestion
-    command: ["gdelt_ingest.downloader", "live", "--catchup-hours", "24", "--poll-seconds", "60"]
+    command: ["gdelt_ingest.downloader", "live", "--poll-seconds", "60"]  # catch-up: since newest raw file
     environment: {MINIO_ENDPOINT: "minio:9000"}
     restart: unless-stopped
     depends_on: [minio]

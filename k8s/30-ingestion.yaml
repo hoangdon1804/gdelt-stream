@@ -24,9 +24,9 @@ spec:
         - name: downloader
           image: gdelt-ingest:0.2.0
           imagePullPolicy: IfNotPresent
-          # catch up 24 h, then poll every minute; each poll also repairs files
+          # catch up since the newest raw file (24 h..7 d), then poll every minute; each poll also repairs files
           # GDELT published late (last 6 h of the master list)
-          args: ["gdelt_ingest.downloader", "live", "--catchup-hours", "24", "--poll-seconds", "60"]
+          args: ["gdelt_ingest.downloader", "live", "--poll-seconds", "60"]
           envFrom:
             - configMapRef: {name: ingest-env}
           env:
@@ -39,7 +39,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: gdelt-live, namespace: gdelt}
 spec:
-  replicas: 0   # scale to 1 for live mode; keep 0 while running replay experiments
+  replicas: 1   # scale to 0 while running replay experiments on the same topics
   selector: {matchLabels: {app: gdelt-live}}
   template:
     metadata: {labels: {app: gdelt-live}}
@@ -49,7 +49,7 @@ spec:
           image: gdelt-ingest:0.2.0
           imagePullPolicy: IfNotPresent
           # --start is only used on first run; afterwards the checkpoint wins.
-          args: ["gdelt_ingest.producer", "--start", "2026-11-24", "--speedup", "0",
+          args: ["gdelt_ingest.producer", "--start", "today", "--speedup", "0",
                  "--follow", "--state-key", "live"]
           envFrom:
             - configMapRef: {name: ingest-env}

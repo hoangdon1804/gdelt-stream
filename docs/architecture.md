@@ -31,7 +31,7 @@ Kafka (3 broker KRaft, RF=3, min.isr=2)  gdelt.events | gdelt.mentions | gdelt.g
 | MinIO phân tán 3 pod × 2 ổ (erasure coding EC:3), 1 pod/node | Chuẩn S3 cho Iceberg/Spark; mất 1 node vẫn đọc + ghi được (đã thử) | Hiệu dụng 50% dung lượng; image chính thức đã ngừng ở Docker Hub → mirror `bitnamilegacy/minio:2025.5.24` (pin) |
 | Thêm GKG (chỉ giữ 10 cột) | Analytics "top emerging themes/entities" cần V1Themes/Persons/Organizations, mà bảng Events không có; GKG là nguồn dữ liệu lớn nhất (~420 MB zip/ngày) | Bỏ các cột nặng (GCAM, ảnh, XML) ở Kafka, nhưng zip gốc vẫn còn ở Bronze |
 | Replay theo nhóm timestamp | Events, mentions, GKG của cùng 15 phút đến cùng lúc → cửa sổ event-time đúng | — |
-| Checkpoint producer (`gdelt-state`) + chế độ `--follow` | Live mode: CronJob tải file mới → Deployment `gdelt-live` đẩy vào Kafka; restart tiếp tục từ nhóm cuối | At-least-once theo file; downstream dedupe theo key |
+| Checkpoint producer (`gdelt-state`) + chế độ `--follow` | Live mode: Deployment `gdelt-downloader` tải file mới mỗi phút → Deployment `gdelt-live` đẩy vào Kafka (bật sau khi replay lịch sử); restart tiếp tục từ nhóm cuối | At-least-once theo file; downstream dedupe theo key |
 | Spark Structured Streaming + Iceberg + ClickHouse | Chi tiết và lý do ở `docs/processing.md` | Latency micro-batch (giây) cao hơn Flink |
 | Replay thay cho live | Tái lập được thí nghiệm, điều khiển được tốc độ | Cũng hỗ trợ live qua CronJob `gdelt-latest` |
 

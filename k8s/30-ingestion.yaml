@@ -3,6 +3,7 @@
 #                    (and re-fetches files GDELT published late).
 # - gdelt-live   : Deployment, follows new Bronze files and publishes them to
 #                  Kafka (checkpointed in s3://gdelt-state/producer/live.json).
+#                  Starts with 0 replicas; see the note on its spec below.
 # One-off jobs (backfill / replay) live in k8s/jobs/ and are applied on demand.
 apiVersion: v1
 kind: ConfigMap
@@ -39,7 +40,11 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: gdelt-live, namespace: gdelt}
 spec:
-  replicas: 1   # scale to 0 while running replay experiments on the same topics
+  # Off on a fresh cluster: Spark reads Kafka from `earliest`, so today's data must not reach the topics before
+  # the historical replay, or the watermark drops all of history. Turn on after replay + batch-gold:
+  #   kubectl -n gdelt scale deploy/gdelt-live --replicas=1
+  # scripts/deploy.sh keeps the live replica count on re-deploys. Scale to 0 while running replay experiments.
+  replicas: 0
   selector: {matchLabels: {app: gdelt-live}}
   template:
     metadata: {labels: {app: gdelt-live}}

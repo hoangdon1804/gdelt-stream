@@ -23,19 +23,30 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 # 4) Build image và nạp vào các node (ssh không mật khẩu tới node khác)
 ./scripts/build-image.sh user@node2 user@vm
 
-# 5) Triển khai
-./scripts/deploy.sh
+# 5) Triển khai (đổi các mật khẩu change-me-* trong Secret trước, xem bên dưới)
+./scripts/deploy.sh          # gdelt-live (producer live) để TẮT ở lần đầu; downloader chạy ngay
 
-# 6) Backfill lịch sử + replay
+# 6) Backfill lịch sử + replay. Sửa --start/--end trong 2 file trước (--end loại trừ, đặt = hôm nay).
+#    Replay theo đợt 7–14 ngày, --speedup 0: Kafka mỗi broker 20 Gi, giữ 7 ngày.
 kubectl apply -f k8s/jobs/backfill.yaml && kubectl -n gdelt logs -f job/gdelt-backfill
 kubectl apply -f k8s/jobs/replay.yaml   && kubectl -n gdelt logs -f job/gdelt-replay
+kubectl -n gdelt exec kafka-0 -- df -h /var/lib/kafka/data   # kiểm tra đĩa giữa các đợt
+# đợt sau: kubectl -n gdelt delete job gdelt-replay, sửa ngày, apply lại
 
-# 7) Phần 2: streaming đã được deploy.sh bật (spark-silver, spark-gold); sau khi đã replay lịch sử:
-kubectl apply -f k8s/jobs/batch-gold.yaml          # gold chính xác + baseline (xem docs/processing.md)
+# 7) spark-silver, spark-gold đã được deploy.sh bật; sau khi replay xong (sửa --start/--end cho khớp):
+kubectl apply -f k8s/jobs/batch-gold.yaml && kubectl -n gdelt logs -f job/batch-gold   # gold chính xác + baseline
 
-# 8) (tuỳ chọn) chế độ live: CronJob tải file mới mỗi 15', Deployment đẩy vào Kafka
+# 8) Bật chế độ live: producer đẩy file mới từ Bronze vào Kafka, bắt đầu từ hôm nay
 kubectl -n gdelt scale deploy/gdelt-live --replicas=1
 ```
+**Thứ tự 5 → 6 → 7 → 8 là bắt buộc.** Spark trên K8s đọc Kafka từ `earliest`. Nếu dữ liệu live (hôm nay) vào
+topic trước dữ liệu lịch sử, watermark (Silver 6 h, Gold 2 h) đã ở hiện tại và loại toàn bộ lịch sử replay sau
+đó (`rows_dropped_by_watermark` > 0 trong `gdelt.stream_progress`). Vì vậy `gdelt-live` mặc định `replicas: 0`;
+chạy lại `deploy.sh` sau này giữ nguyên số replica đang có, không tắt live. Lỡ sai thứ tự: xem quy trình khôi phục
+trong `docs/operations.md` (thế hệ checkpoint mới = đổi `CHECKPOINT_ROOT` trong ConfigMap `spark-env`).
+
+`gdelt-downloader` là Deployment: lúc khởi động tải bù từ file mới nhất trong Bronze (24 h – 7 ngày), sau đó
+kiểm tra GDELT mỗi phút và quét lại 6 h gần nhất để vá file GDELT công bố muộn (404 khoảng 1 h là bình thường).
 Console MinIO: `http://<node>:30901`. Đổi mật khẩu mặc định `change-me-minio` trong Secret
 `minio-credentials` (`k8s/10-minio.yaml`; các workload khác đọc từ Secret này) trước khi để lộ ra internet.
 

@@ -4,6 +4,7 @@ Nền tảng streaming phân tán trên Kubernetes (k3s) để phát hiện sự
 
 `GDELT → Downloader → MinIO (raw) → Kafka → Spark/Flink Streaming → Iceberg → ClickHouse/Druid → Grafana/Superset`
 
+- **Người mới / thuyết trình, đọc trước:** [docs/presenter-guide.md](docs/presenter-guide.md)
 - Phân chia 3 người: [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)
 - Kiến trúc & quyết định: [docs/architecture.md](docs/architecture.md)
 - Dựng cụm & chạy: [docs/cluster-setup.md](docs/cluster-setup.md)

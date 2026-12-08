@@ -79,6 +79,12 @@ on K8s `scripts/clickhouse-apply-schema.sh`.
 - **K8s first deploy order**: `gdelt-live` ships with `replicas: 0`; backfill → replay → batch-gold, then scale it to 1
   (Spark reads Kafka from `earliest`, so live data first would make the watermark drop all history).
   `deploy.sh` preserves the current live replica count on re-deploys.
+- **Bulk history load** (compose, done 2026-12-08 for 2026-09-09 → now): history older than the watermark is
+  dropped, so wipe derived state first (ClickHouse tables, Iceberg catalog rows + warehouse, checkpoints, Kafka
+  topics; keep Bronze), set the producer state just before the first day, start Spark and wait for all 9 queries,
+  then replay `--speedup 0 --state-key live` in 2-day chunks, waiting until every query has committed the topic end
+  offsets before the next chunk; start `producer-live` last. Do **not** use `MAX_OFFSETS_PER_TRIGGER` on a large
+  backlog: partitions drift more than the 2 h watermark and Gold silently drops rows.
 - **Watermarks**: Silver dedupe 6 h, Gold 2 h (GDELT late files). `experiments/run.py` pins 30 min to match the
   results reported in `docs/report.md`.
 
@@ -89,10 +95,68 @@ on K8s `scripts/clickhouse-apply-schema.sh`.
 - Grafana tables: numeric columns need an explicit unit, otherwise Firefox shows "2.47-" (handled in the
   generator's table override).
 - Laptop has 16 GB RAM: Spark containers are capped at 2.5 GB; running batch jobs or experiments next to the
-  streaming services once froze the host.
+  streaming services once froze the host. During bulk loads the Spark containers still get OOM-killed now and
+  then; they resume from checkpoint (check `RestartCount`).
+- Compose `spark-gold` runs only `--windows 15m`; K8s runs 15m, 1h, 24h.
 - MinIO comes from `bitnamilegacy/minio:2025.5.24` (official image discontinued); on K8s the minio binary is
   started directly in distributed mode (3 pods × 2 drives).
 - Local credentials: MinIO minioadmin/minioadmin, ClickHouse default/changeme, Grafana admin/admin,
   Postgres iceberg/iceberg. K8s secrets use `change-me-*` placeholders.
 - Correctness check used throughout: per day, valid unique events counted from Bronze zips must equal
   ClickHouse Silver (`FINAL`) = Σ Gold 15m = Iceberg Silver.
+
+## GCP deployment (graded cluster, since 2026-12-08)
+- Project `gdelt-bigdata`, zone `asia-southeast1-b`, 3 × e2-standard-4 (4 vCPU / 16 GB / 80 GB pd-balanced),
+  free-trial quota = 12 vCPU, so no bigger nodes. Disks: SSD_TOTAL_GB quota is 250 GB per region (pd-balanced
+  counts as SSD), so gdelt-1 was grown to 90 GB (2026-12-08) and the quota is now full; pd-standard (HDD,
+  quota 2048 GB) is still free. Online grow: `gcloud compute disks resize` + `growpart /dev/sda 1` + `resize2fs`. `infra/gcp-create-vms.sh [create|stop|start]`.
+  gcloud lives in `~/google-cloud-sdk/bin` (default project/zone are set). Budget alert on the credit exists.
+- k3s installed directly (not `infra/install-server.sh`): gdelt-1 = server (10.148.0.3), gdelt-2/3 = agents,
+  internal VPC IPs. Node names are FQDNs `gdelt-N.asia-southeast1-b.c.gdelt-bigdata.internal`; ClickHouse is
+  pinned to gdelt-1 (`gdelt/serving=true`). Single control plane, ClickHouse and Postgres = single points of failure.
+- **Run VM commands yourself** via `gcloud compute ssh gdelt-1 --command '...'` (kubectl works there). The owner
+  pastes whole multi-machine blocks into one terminal (k3s once got installed on the laptop, and its uninstall run on
+  gdelt-1); give them only laptop commands, labelled per terminal.
+- The deployed copy is `gdelt-1:~/gdelt-stream` (tarball, not git). It holds the real passwords in `k8s/*.yaml`
+  (laptop repo keeps `change-me-*`); a copy is in `~/gdelt-secrets.txt` on the laptop. Edit cluster manifests in
+  place on gdelt-1 (small python patches), mirror the non-secret change in the repo.
+- Images: built on gdelt-1 (docker.io installed there) with `./scripts/build-image.sh gdelt-2 gdelt-3`; needs
+  `gcloud compute ssh gdelt-1 --ssh-flag=-A` so gdelt-1 can ssh to the agents with the laptop key.
+- Nothing is exposed publicly. Grafana: `gcloud compute ssh gdelt-1 -- -N -L 3000:gdelt-1:30300`.
+  Two teammates have project Editor (IAM); only the owner is Owner and gets budget emails.
+- History load: `scripts/replay-history.sh START END|today [CHUNK_DAYS] [--live]` (runs on gdelt-1 under
+  `setsid nohup`, log `~/replay.log`): 7-day chunks, waits until `scripts/spark-lag.py` reports every query has
+  committed the Kafka end offsets, stops on watermark drops or disk > 75 %, then scales `gdelt-live` to 1.
+  Do not `pkill -f` a pattern that also appears in your own ssh command line (it kills the ssh session).
+- Sizing learned during the bulk load (all OOM kills were cgroup kills of the executor JVM: RocksDB and other
+  native memory outside the heap): shared executors 2g heap + 1536m overhead, RocksDB bounded 768 MB; spark-gold
+  overrides to 3g + 3g (6 GiB pods), RocksDB 1024 MB, `MALLOC_ARENA_MAX=2`. `minBatchesToRetain=10` (default 100
+  filled ~27 GiB of checkpoints with 24h-window state). Gold is the bottleneck. `terms_24h` state was ~48 M
+  rows; since 2026-12-08 it keeps only themes (`--terms-24h-types`) and `v_emerging_terms` sums the 15m windows
+  for 24h person/org (verified equal): ~3.7 M state rows, ClickHouse -4 GiB.
+- `stream_progress.max_offsets_behind_latest` is always 0 (reads are "all available"); use `scripts/spark-lag.py`.
+  The Grafana "Kafka lag" panel is therefore meaningless.
+- Grafana pod needs `enableServiceLinks: false`: the Service `clickhouse` injects `CLICKHOUSE_PORT=tcp://…`.
+
+### Status at handover (2026-12-08 ~21:20 VN, second session)
+- History replay 10-09 → 12-08 DONE; `gdelt-live` running since 12:46 UTC. Its first catch-up re-sent 12-07
+  13:00–23:45 as "late files" (fresh live state) → 1.3 M rows_dropped_by_watermark in stream_progress at
+  12:48–12:50 UTC: duplicates, verified no hourly gap. Possible fix: seed the live state in replay-history.sh.
+- batch-gold done (10-09 → 12-08, baseline 28 d): term_baseline 959 k, country_baseline 756 rows.
+- spark-gold now EXECUTORS=2 (cluster + repo). terms_24h keeps themes only (`--terms-24h-types`).
+- Dashboard: refresh 1m / 30s, faster `v_emerging_terms`, minmax indexes on inserted_at/updated_at.
+- gdelt-1 disk grown to 90 GB (SSD quota full). HA decided against (user, 2026-12-08).
+- **Experiments on K8s: `experiments/run_k8s.py` written, NOT yet run successfully in full.** Smoke test
+  (E1 5k rec/s, 2 executors x 1 core) worked end to end: processed ~3.1k rec/s, executors CPU-bound, batches
+  ~30 s (≈20 s fixed cost even for empty batches: RocksDB state + checkpoint upload to MinIO). Results of the
+  smoke run: gdelt-1:~/gdelt-stream/experiments/results-k8s-smoke/. Fixes made since: count records from
+  Spark checkpoint offsets (numInputRows reported 0 for a 15 k-row batch), kill producer pods without grace,
+  SIGTERM/SIGINT handler (background shells ignore SIGINT). Next: on gdelt-1 run
+  `cd ~/gdelt-stream && (setsid nohup python3 experiments/run_k8s.py all > ~/exp-all.log 2>&1 < /dev/null &)`
+  (~1–1.5 h, pauses production and resumes it), stop with `kill -TERM $(pgrep -f "^python3 experiments/run_k8s.py")`,
+  after a hard kill `python3 experiments/run_k8s.py resume`. Then scp results-k8s/ back, run
+  `ingestion/.venv/bin/python experiments/plot.py results-k8s`, rewrite docs/report.md §6 with cluster numbers.
+- Still to do: report/architecture refresh (Tailscale, 30-min watermarks, laptop numbers, data size), demo on
+  the cluster (must use live data: replaying old days after live started is dropped by the watermark).
+- Uncommitted (whole day): stream_gold.py + test, init.sql, build_dashboards.py + JSON, k8s yaml edits,
+  run_k8s.py, plot.py, docs, infra/gcp-create-vms.sh, scripts/replay-history.sh, scripts/spark-lag.py.

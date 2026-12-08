@@ -37,8 +37,19 @@ data:
   CLICKHOUSE_DB: gdelt
   SHUFFLE_PARTITIONS: "12"
   DRIVER_MEMORY: 1g
-  EXECUTOR_MEMORY: 1g
+  # Checkpoints: Spark keeps 100 batches of state by default; with 24h windows that filled ~27 GiB of MinIO
+  # during the history replay, hence minBatchesToRetain=10.
+  # 1g heap + 384m overhead, then 2g + 1g, got executor pods OOM-killed (cgroup) during the history replay:
+  # RocksDB state (one instance per query x shuffle partition) and the Python ClickHouse sink live outside
+  # the JVM heap. Cap RocksDB per executor and leave room for it in the overhead.
+  EXECUTOR_MEMORY: 2g
   EXECUTOR_CORES: "1"
+  SPARK_EXTRA_ARGS: >-
+    --conf spark.executor.memoryOverhead=1536m
+    --conf spark.sql.streaming.stateStore.rocksdb.boundedMemoryUsage=true
+    --conf spark.sql.streaming.stateStore.rocksdb.maxMemoryUsageMB=768
+    --conf spark.executorEnv.MALLOC_ARENA_MAX=2
+    --conf spark.sql.streaming.minBatchesToRetain=10
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -103,6 +114,16 @@ spec:
           env:
             - {name: EXECUTORS, value: "2"}
             - {name: REPORT_EXECUTORS, value: "2"}
+            # Gold (9 stateful queries; "sources" aggregates millions of mentions per batch during a backlog)
+            # needs more than the shared spark-env sizing: 3g heap + 3g off-heap per executor pod.
+            - {name: EXECUTOR_MEMORY, value: 3g}
+            - name: SPARK_EXTRA_ARGS
+              value: >-
+                --conf spark.executor.memoryOverhead=3g
+                --conf spark.executorEnv.MALLOC_ARENA_MAX=2
+                --conf spark.sql.streaming.stateStore.rocksdb.boundedMemoryUsage=true
+                --conf spark.sql.streaming.stateStore.rocksdb.maxMemoryUsageMB=1024
+                --conf spark.sql.streaming.minBatchesToRetain=10
             - name: POD_NAME
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             - name: POD_IP

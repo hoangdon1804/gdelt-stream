@@ -13,7 +13,7 @@ spec:
         - name: driver
           image: gdelt-spark:0.1.0
           imagePullPolicy: IfNotPresent
-          args: ["batch_gold.py", "--start", "2026-09-01", "--end", "2026-11-24",
+          args: ["batch_gold.py", "--start", "2026-10-09", "--end", "2026-12-08",
                  "--baseline-days", "28"]
           envFrom: [{configMapRef: {name: spark-env}}]
           env:

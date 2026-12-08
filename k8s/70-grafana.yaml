@@ -15,12 +15,16 @@ spec:
   template:
     metadata: {labels: {app: grafana}}
     spec:
+      # Service links would inject CLICKHOUSE_PORT=tcp://<ip>:8123 (from Service "clickhouse") and break
+      # the datasource port in provisioning/datasources/clickhouse.yaml.
+      enableServiceLinks: false
       containers:
         - name: grafana
           image: gdelt-grafana:0.1.0
           imagePullPolicy: IfNotPresent
           env:
             - {name: CLICKHOUSE_HOST, value: clickhouse.gdelt.svc.cluster.local}
+            - {name: CLICKHOUSE_PORT, value: "8123"}
             - name: CLICKHOUSE_USER
               valueFrom: {secretKeyRef: {name: clickhouse-credentials, key: user}}
             - name: CLICKHOUSE_PASSWORD

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Charts for the report from experiments/results/*.json -> docs/img/exp_*.png
-   ingestion/.venv/bin/python experiments/plot.py      (needs matplotlib)"""
+"""Charts for the report.
+   ingestion/.venv/bin/python experiments/plot.py              # results/*.json (laptop) -> docs/img/exp_*.png
+   ingestion/.venv/bin/python experiments/plot.py results-k8s  # cluster run -> docs/img/exp_k8s_*.png
+(needs matplotlib)"""
 import json
 import os
+import sys
 
 import matplotlib
 
@@ -78,7 +81,68 @@ def scale(rows):
     save(fig, "exp_scale.png")
 
 
+# ------------------------------------------------------------------ cluster (run_k8s.py)
+def throughput_k8s(rows, series):
+    x = [r["offered_rps"] for r in rows]
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(14, 3.8))
+    a.plot(x, x, "--", color=GREY, label="lý tưởng (y = x)")
+    a.plot(x, [r["processed_rps"] for r in rows], "o-", color=BLUE, label="xử lý được")
+    style(a, "Thông lượng (2 executor)", "đưa vào (bản ghi/s)", "xử lý (bản ghi/s)")
+    a.legend()
+    b.plot(x, [float(r["avg_batch_ms"]) / 1000 for r in rows], "o-", color=BLUE, label="batch TB")
+    b.plot(x, [float(r["fresh_p95_s"]) for r in rows], "s-", color=ORANGE, label="độ tươi Gold p95")
+    b.axhline(10, ls=":", color=GREY, label="trigger 10 s")
+    style(b, "Độ trễ theo tải", "đưa vào (bản ghi/s)", "giây")
+    b.legend()
+    for i, (case, pts) in enumerate(sorted(series.items(), key=lambda kv: int(kv[0].split("-")[1]))):
+        c.plot([p[0] for p in pts], [p[1] / 1000 for p in pts], "-",
+               label="%s rec/s" % case.split("-")[1], color=plt.cm.viridis(i / max(len(series) - 1, 1)))
+    style(c, "Kafka lag theo thời gian", "giây từ lúc bắt đầu đưa vào", "nghìn bản ghi")
+    c.legend()
+    save(fig, "exp_k8s_throughput.png")
+
+
+def window_k8s(rows):
+    x = [r["window"] for r in rows]
+    fig, axs = plt.subplots(1, 3, figsize=(12, 3.6))
+    colors = [BLUE, ORANGE, "#c0392b", "#27ae60"]
+    for ax, key, title, sc, unit in (
+            (axs[0], "busy_seconds", "Thời gian xử lý", 1, "giây"),
+            (axs[1], "max_state_rows", "State lớn nhất", 1e6, "triệu dòng"),
+            (axs[2], "term_rows_written", "Dòng ghi ra ClickHouse (terms)", 1e6, "triệu dòng")):
+        ax.bar(x, [float(r[key]) / sc for r in rows], color=colors[:len(rows)])
+        style(ax, title, "cửa sổ", unit)
+        ax.tick_params(axis="x", labelsize=8)
+    save(fig, "exp_k8s_window.png")
+
+
+def scale_k8s(rows):
+    x = [r["executors"] for r in rows]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10, 3.8))
+    a.plot(x, [r["rows_per_s"] for r in rows], "o-", color=BLUE)
+    style(a, "Thông lượng theo số executor", "executor (1 core mỗi cái)", "bản ghi/s")
+    a.set_xticks(x)
+    b.plot(x, [n / x[0] for n in x], "--", color=GREY, label="tuyến tính")
+    b.plot(x, [r["speedup"] for r in rows], "o-", color=BLUE, label="đo được")
+    style(b, "Speedup", "executor", "speedup")
+    b.set_xticks(x)
+    b.legend()
+    save(fig, "exp_k8s_scale.png")
+
+
 def main():
+    global RES
+    if sys.argv[1:] == ["results-k8s"]:
+        RES = os.path.join(ROOT, "experiments", "results-k8s")
+        p = os.path.join(RES, "e1_throughput.json")
+        if os.path.exists(p):
+            d = json.load(open(p))
+            throughput_k8s(d["rows"], d.get("lag_series", {}))
+        for name, fn in (("e2_window", window_k8s), ("e3_scale", scale_k8s)):
+            rows = load(name)
+            if rows:
+                fn(rows)
+        return
     for name, fn in (("e1_throughput", throughput), ("e2_window", window), ("e3_scale", scale)):
         rows = load(name)
         if rows:

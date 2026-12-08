@@ -53,6 +53,7 @@ Quy tắc chất lượng (bản ghi vi phạm bị loại ở Silver):
 | `term_baseline`, `country_baseline` | window_size, key | n_buckets, mean, std |
 
 Cửa sổ: `15m` tumbling; `1h` trượt mỗi 15'; `24h` trượt mỗi 1h; watermark mặc định 2h (Gold) / 6h (dedupe Silver), vì GDELT đôi khi công bố events/mentions trễ khoảng 1h; có thể dùng tuỳ ý `--windows 30m/5m`.
+Riêng `terms` ở cửa sổ 24h chỉ giữ `theme` (`--terms-24h-types theme`, lọc trước khi aggregate): person/org có rất nhiều giá trị và mỗi bài rơi vào 24 cửa sổ chồng nhau, chiếm ~2/3 dung lượng ClickHouse và state Gold. `v_emerging_terms(ws='24h')` tính person/org 24h bằng tổng 96 cửa sổ 15m (đã kiểm tra khớp 100% với số Spark tính trước đây).
 Mọi bảng gold đều có `max_ingest_ts` và `updated_at` để đo độ tươi.
 
 ## Ngữ nghĩa xử lý (processing semantics)

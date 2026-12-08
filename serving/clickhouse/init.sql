@@ -107,6 +107,11 @@ ENGINE = ReplacingMergeTree(updated_at)
 PARTITION BY (window_size, toYYYYMM(window_start))
 ORDER BY (window_size, window_start, source);
 
+-- Latency panels filter on insert/update time, which is not in the sort key: minmax skip
+-- indexes let them skip old granules. (Existing parts: ALTER TABLE ... MATERIALIZE INDEX once.)
+ALTER TABLE gdelt.silver_events ADD INDEX IF NOT EXISTS idx_inserted_at inserted_at TYPE minmax GRANULARITY 1;
+ALTER TABLE gdelt.gold_event_counts ADD INDEX IF NOT EXISTS idx_updated_at updated_at TYPE minmax GRANULARITY 1;
+
 -- Historical baselines (written by the Spark batch job batch_gold.py).
 -- mean/std are per window bucket over the baseline period, zeros included.
 CREATE TABLE IF NOT EXISTS gdelt.term_baseline
@@ -156,18 +161,34 @@ ORDER BY (app, query_name, ts);
 CREATE OR REPLACE VIEW gdelt.v_emerging_terms AS
 WITH
     (SELECT max(event_time) FROM gdelt.silver_gkg) AS newest,
-    (SELECT max(window_start) FROM gdelt.gold_term_counts
-      WHERE window_size = {ws:String} AND window_end <= newest + INTERVAL 15 MINUTE) AS latest
+    -- Read the primary key backwards from the newest window (window_end is not in the key,
+    -- so max(window_start) WHERE window_end <= ... would scan every window of this size).
+    (SELECT window_start FROM gdelt.gold_term_counts
+      WHERE window_size = {ws:String} AND window_end <= newest + INTERVAL 15 MINUTE
+      ORDER BY window_size DESC, window_start DESC LIMIT 1) AS latest,
+    cur AS (
+      SELECT window_start, window_end, term_type, term, docs FROM gdelt.gold_term_counts FINAL
+      WHERE window_size = {ws:String} AND window_start = latest
+        AND ({ws:String} != '24h' OR term_type = 'theme')
+      UNION ALL
+      -- Spark keeps only themes in the 24h window (stream_gold --terms-24h-types):
+      -- person/org 24h counts = sum of the 96 tumbling 15m windows.
+      SELECT assumeNotNull(latest), assumeNotNull(latest) + INTERVAL 24 HOUR, term_type, term, sum(docs)
+      FROM gdelt.gold_term_counts FINAL
+      WHERE {ws:String} = '24h' AND window_size = '15m' AND term_type IN ('person', 'org')
+        AND window_start >= latest AND window_start < latest + INTERVAL 24 HOUR
+      GROUP BY term_type, term)
 SELECT
     c.window_start, c.window_end, c.term_type, c.term, c.docs,
     b.mean AS baseline_mean, b.std AS baseline_std,
     (c.docs - b.mean) / sqrt(b.std * b.std + 1) AS z_score,
     (c.docs + 1) / (b.mean + 1) AS growth_ratio
-FROM (SELECT * FROM gdelt.gold_term_counts FINAL
-      WHERE window_size = {ws:String} AND window_start = latest) AS c
-LEFT JOIN (SELECT * FROM gdelt.term_baseline FINAL WHERE window_size = {ws:String}) AS b
+FROM (SELECT * FROM cur WHERE docs >= {min_docs:UInt32}) AS c
+-- Only the baseline rows of terms in the current window (the hash table stays small).
+LEFT JOIN (SELECT term_type, term, mean, std FROM gdelt.term_baseline FINAL
+           WHERE window_size = {ws:String}
+             AND (term_type, term) IN (SELECT term_type, term FROM cur WHERE docs >= {min_docs:UInt32})) AS b
     ON b.term_type = c.term_type AND b.term = c.term
-WHERE c.docs >= {min_docs:UInt32}
 ORDER BY z_score DESC;
 
 -- Burst detection per country: event count in each window vs the country baseline.

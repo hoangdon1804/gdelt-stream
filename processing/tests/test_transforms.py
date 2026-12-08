@@ -6,7 +6,7 @@ import unittest
 from pyspark.sql import SparkSession
 
 import gdelt_common as C
-from stream_gold import _terms, parse_window
+from stream_gold import _terms, parse_window, term_types_for
 
 
 class T(unittest.TestCase):
@@ -71,6 +71,12 @@ class T(unittest.TestCase):
         self.assertEqual(parse_window("1h"), ("1h", "1 hours", "15 minutes"))
         self.assertEqual(parse_window("24h"), ("24h", "24 hours", "1 hours"))
         self.assertEqual(parse_window("30m/5m"), ("30m/5m", "30 minutes", "5 minutes"))
+
+    def test_term_types_for(self):
+        self.assertEqual(term_types_for("terms", "24h", "theme"), ["theme"])
+        self.assertIsNone(term_types_for("terms", "24h", ""))
+        self.assertIsNone(term_types_for("terms", "1h", "theme"))
+        self.assertIsNone(term_types_for("events", "24h", "theme"))
 
 
 if __name__ == "__main__":

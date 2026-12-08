@@ -18,8 +18,14 @@ version=updated_at, so the latest emitted value wins. State older than the
 watermark (event_time - --watermark) is dropped; later records are counted in
 rows_dropped_by_watermark.
 
+terms_24h keeps only themes (--terms-24h-types): persons/organizations are very
+high-cardinality and each document lands in 24 overlapping windows, which made
+that one query ~2/3 of ClickHouse and of the Gold state. The view
+v_emerging_terms rebuilds 24h person/org counts from the 15m windows instead.
+
 Usage: spark-submit stream_gold.py [--aggs events,terms,sources] [--windows 15m,1h,24h]
                                   [--watermark "2 hours"] [--trigger 10]
+                                  [--terms-24h-types theme]
 """
 import argparse
 import logging
@@ -81,14 +87,26 @@ AGGS = {
 }
 
 
-def build(spark, agg_name, window_spec, watermark, trigger):
+def term_types_for(agg_name, label, terms_24h_types):
+    """Term types to keep for this query, or None for all."""
+    if agg_name == "terms" and label == "24h" and terms_24h_types:
+        return [t for t in terms_24h_types.split(",") if t]
+    return None
+
+
+def build(spark, agg_name, window_spec, watermark, trigger, terms_24h_types=""):
     a = AGGS[agg_name]
     label, size, slide = parse_window(window_spec)
     kind = a["kind"]
     src = (C.SILVER[kind](C.kafka_stream(spark, kind))
            .withWatermark("event_time", watermark)
            .dropDuplicatesWithinWatermark(C.DEDUP_KEYS[kind]))
-    agg = (a["prep"](src)
+    rows = a["prep"](src)
+    keep = term_types_for(agg_name, label, terms_24h_types)
+    if keep:
+        # Filter before the aggregation, so dropped types take no state either.
+        rows = rows.filter(F.col("term_type").isin(keep))
+    agg = (rows
            .groupBy(F.window("event_time", size, slide).alias("w"), *a["keys"])
            .agg(*a["metrics"]()))
     out = agg.select(F.lit(label).alias("window_size"),
@@ -118,10 +136,12 @@ def main():
                     help="GDELT sometimes publishes events/mentions ~1 h late")
     ap.add_argument("--trigger", type=int, default=10)
     ap.add_argument("--app-name", default="gold")
+    ap.add_argument("--terms-24h-types", default="theme",
+                    help="comma list of term types kept in the 24h terms window; empty = all")
     a = ap.parse_args()
 
     spark = C.spark_session("gdelt-stream-" + a.app_name)
-    queries = [build(spark, g, w, a.watermark, a.trigger)
+    queries = [build(spark, g, w, a.watermark, a.trigger, a.terms_24h_types)
                for g in a.aggs.split(",") for w in a.windows.split(",")]
     C.monitor(spark, a.app_name, queries)
 

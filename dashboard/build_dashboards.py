@@ -225,8 +225,10 @@ def analytics():
         custom_var("term_type", "Term type", ["theme", "person", "org"], None, multi=True,
                    include_all=True),
     ]
+    # GDELT publishes every 15 minutes: refreshing every 10 s only re-ran ~18 queries that
+    # returned the same rows and, under load, piled up faster than ClickHouse finished them.
     return dashboard("gdelt-analytics", "GDELT – Global News Analytics", b, "now-3d", variables,
-                     desc="Near-real-time global news analytics from GDELT 2.0")
+                     refresh="1m", desc="Near-real-time global news analytics from GDELT 2.0")
 
 
 def pipeline():
@@ -270,7 +272,7 @@ def pipeline():
             "argMax(max_offsets_behind_latest, ts) AS lag, argMax(state_rows, ts) AS state_rows, "
             "argMax(watermark, ts) AS watermark FROM gdelt.stream_progress "
             "GROUP BY query_name ORDER BY query_name", w=24, h=9)
-    return dashboard("gdelt-pipeline", "GDELT – Streaming Pipeline", b, "now-6h",
+    return dashboard("gdelt-pipeline", "GDELT – Streaming Pipeline", b, "now-6h", refresh="30s",
                      desc="Spark Structured Streaming pipeline health (from gdelt.stream_progress)")
 
 

@@ -9,7 +9,7 @@
  "schemaVersion": 39,
  "version": 1,
  "editable": true,
- "refresh": "10s",
+ "refresh": "1m",
  "time": {
   "from": "now-3d",
   "to": "now"

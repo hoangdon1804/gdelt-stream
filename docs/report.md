@@ -100,69 +100,148 @@ Sự cố đã kiểm chứng (ngoài thí nghiệm E4 bên dưới):
 4. **Mất 1 node MinIO / 1 broker Kafka:** vẫn đọc/ghi được (EC:3; RF=3/min.isr=2).
 
 ## 6. Thí nghiệm hệ thống
-**Môi trường đo:** 1 laptop (16 GB RAM, docker compose), Kafka 1 broker, 1 job Spark `local[N]` bị giới hạn 2.5 GB
-bằng `--memory`, trigger 5 s. Dữ liệu GDELT thật ngày 23–25/11/2026. Mỗi case dùng topic, checkpoint và database
-ClickHouse `gdelt_exp` riêng (`experiments/run.py`, kết quả thô trong `experiments/results/`).
-Vì chạy trên 1 máy, số tuyệt đối thấp hơn trên cụm; điều cần đọc là **xu hướng**. Trên cụm, chạy lại cùng
-script với `EXECUTORS=1/2/4` (xem §8).
+**Môi trường đo (cụm thật, 08/12/2026):** 3 VM GCP e2-standard-4 (4 vCPU, 16 GB RAM, đĩa pd-balanced) chạy k3s.
+Tổng 12 vCPU dùng chung với Kafka (3 broker), MinIO (3 pod, EC:3), ClickHouse và Postgres. Spark 3.5 chạy trên
+K8s: driver là một pod, mỗi executor là một pod 1 core, 2 GB heap + 1.5 GB overhead (E2 dùng 3 GB + 3 GB như
+`spark-gold`). State RocksDB, checkpoint trên MinIO (S3A), trigger 10 s, watermark 2 h, giống production. Mỗi case
+có topic riêng (6 partition, RF=3), checkpoint riêng và database ClickHouse `gdelt_exp`; pipeline production được
+tạm dừng trong lúc đo rồi tự chạy tiếp. Dữ liệu GDELT thật tháng 11/2026. Script `experiments/run_k8s.py`, kết
+quả thô `experiments/results-k8s/`, ảnh chụp trong lúc chạy `docs/img/exp-k8s/`. E1 và E2 được chạy 2 lần; bảng
+dùng lần 2, lần 1 lưu ở `experiments/results-k8s-run1/`. E3 và E4 chạy 1 lần.
 
-### E1 — Thông lượng (tốc độ đưa vào cố định trong 60 s, job Gold 3 aggregate × cửa sổ 15m, 2 core)
-| Đưa vào (rec/s) | Xử lý (rec/s) | Batch TB / p95 (s) | Độ tươi Gold p50 / p95 (s) | State lớn nhất |
-|---|---|---|---|---|
-| 1 938 | 1 737 | 5.7 / 7.3 | 8.3 / 11.1 | 36 k |
-| 4 966 | 4 283 | 5.2 / 7.6 | 6.8 / 9.5 | 61 k |
-| 9 917 | 8 168 | 6.6 / 8.5 | 9.7 / 13.4 | 122 k |
-| 19 865 | 14 067 | 11.1 / 14.6 | 17.3 / 26.3 | 383 k |
+**Tải thật để đối chiếu:** 7 ngày trước 08/12, cụm nhận trung bình 455 k bản ghi/ngày (99 k events, 262 k
+mentions, 94 k GKG), tức khoảng **5.3 rec/s**. Đợt 15 phút lớn nhất có **10 217 bản ghi**.
 
-![throughput](img/exp_throughput.png)
+### E1 — Thông lượng (đưa vào tốc độ cố định trong 90 s; job Gold 3 aggregate × cửa sổ 15m; 2 executor × 1 core)
+| Đưa vào (rec/s) | Xử lý (rec/s) | Batch TB / p95 (s) | Độ tươi Gold p50 / p95 (s) | Kafka lag lớn nhất / lúc ngừng đưa vào | State lớn nhất |
+|---|---|---|---|---|---|
+| 1 006 | 700 | 20.4 / 29.7 | 31.7 / 46.6 | 34 k / 31 k | 93 k |
+| 1 995 | 1 470 | 19.8 / 27.5 | 30.5 / 40.1 | 71 k / 54 k | 135 k |
+| 3 839 | 2 737 | 25.6 / 41.5 | 49.0 / 66.9 | 185 k / 185 k | 272 k |
+| 8 025 | 4 851 | 29.5 / 48.2 | 64.3 / 84.9 | 423 k / 414 k | 569 k |
 
-*Xử lý* = tổng bản ghi / (thời điểm batch đầu → batch cuối kết thúc), tức là đã gồm phần đuôi sau khi producer dừng.
-Vì vậy ở tải thấp con số này hơi thấp hơn tốc độ đưa vào. **Đến khoảng 10 k rec/s hệ thống theo kịp:** batch vẫn
-quanh mức trigger 5 s và độ tươi p95 dưới 14 s. **Ở 20 k rec/s hệ thống bão hoà ở khoảng 14 k rec/s:** batch kéo dài
-11 s (gấp 2 lần trigger), backlog tích lại và độ tươi p95 tăng gấp đôi lên 26 s. Đây là giới hạn của 2 core; hướng
-giải quyết là thêm executor (E3) hoặc tăng trigger để giảm overhead mỗi batch.
+![throughput k8s](img/exp_k8s_throughput.png)
 
-### E2 — Kích thước cửa sổ (cùng 453 501 bản ghi events + GKG đã nạp sẵn, aggregate events + terms)
-| Cửa sổ | Thời gian xử lý (s) | Batch TB (s) | State lớn nhất (dòng) | Dòng ghi ra ClickHouse (terms) |
-|---|---|---|---|---|
-| 15m (tumbling) | 67 | 5.4 | 161 k | 1.24 M |
-| 1h (trượt 15') | 93 | 7.6 | 419 k | 3.36 M |
-| 24h (trượt 1h) | 249 | 20.6 | 3.80 M | 12.3 M |
+*Xử lý* = tổng bản ghi / (lúc batch đầu bắt đầu → lúc batch cuối commit), đã gồm khởi động và phần đuôi sau khi
+producer dừng, nên luôn thấp hơn tốc độ đưa vào. Chỉ số cho biết hệ thống có theo kịp hay không là **Kafka lag**:
+- **Đến khoảng 2 k rec/s hệ thống theo kịp.** Lag chỉ tăng tới khoảng tốc độ × thời gian một batch (≈ 30 s dữ liệu)
+  rồi đứng yên. Độ tươi p95 là 40–47 s.
+- **Từ 4 k rec/s hệ thống bão hoà.** Lag tăng liên tục cho tới khi ngừng đưa vào. Khi quá tải, batch lớn hơn nên
+  hệ thống vẫn xử lý được khoảng 4.9 k rec/s, nhưng độ tươi p95 tăng lên 67–85 s.
 
-![window](img/exp_window.png)
+Với 2 core, sức chứa bền vững nằm giữa 2 k và 4 k rec/s, tức **gấp khoảng 400–750 lần tải GDELT trung bình**. Đợt
+15 phút lớn nhất (10 k bản ghi) được xử lý trong 1–2 batch, dưới 1 phút. Thời gian một batch gần như không đổi
+(20–30 s) dù tải tăng 8 lần, và đó chính là điểm nghẽn (§6.5). Executor dùng trung bình 1.5–2.2 core, tức gần hết
+phần được cấp. Chạy lần 1 cho 704 / 1 394 / 2 543 / 5 486 rec/s, sai lệch giữa hai lần không quá 13 %.
 
-Cửa sổ trượt nhân mỗi bản ghi lên `size/slide` lần: 1h/15' cho 4 cửa sổ, 24h/1h cho 24 cửa sổ. Cửa sổ dài còn phải
-giữ state lâu hơn (size + watermark). Vì vậy so với 15m, cửa sổ 24h có **state lớn gấp 24 lần**, ghi ra nhiều gấp
-10 lần và tốn thời gian gấp 3.7 lần. Đánh đổi: cửa sổ ngắn nhạy với tin mới (độ trễ thấp, nhiều nhiễu), cửa sổ dài
-ổn định hơn nhưng đắt về state/IO và chậm phản ánh thay đổi. Thiết kế chọn 15m cho phát hiện nhanh, còn 1h/24h cho
-xu hướng. Trong production, cửa sổ 24h nên được dẫn xuất từ bảng 15m ở tầng serving (cộng 96 bucket) thay vì giữ
-state trong Spark.
+![E1 lúc đưa vào 8 000 rec/s](img/exp-k8s/e1_throughput_8000rps.png)
 
-### E3 — Scale-out (cùng 1 052 338 bản ghi đã nạp sẵn, 3 aggregate × 15m)
-| Core Spark | Thời gian (s) | Thông lượng (rec/s) | Speedup | Batch TB (s) |
-|---|---|---|---|---|
-| 1 | 134 | 7 851 | 1.00 | 17.5 |
-| 2 | 85 | 12 421 | 1.58 | 10.9 |
-| 4 | 59 | 17 697 | 2.25 | 7.2 |
+### E2 — Kích thước cửa sổ (cùng 223 980 bản ghi events + GKG ngày 24/11 nạp sẵn; aggregate events + terms; tối đa 20 000 bản ghi/batch)
+| Cửa sổ | Thời gian xử lý (s) | Batch TB (s) | State lớn nhất (dòng) | Dòng terms ghi ra ClickHouse | RAM executor đỉnh |
+|---|---|---|---|---|---|
+| 15m (tumbling) | 146 | 24.0 | 211 k | 617 k | 2.6 GB |
+| 1h (trượt 15') | 184 | 30.3 | 535 k | 1.67 M | 2.5 GB |
+| 24h (trượt 1h), mọi loại term | 280 | 46.2 | 3.72 M | 6.12 M | 3.3 GB |
+| 24h (trượt 1h), **chỉ theme** (cấu hình production) | 164 | 25.9 | 266 k | 503 k | 2.8 GB |
 
-![scale](img/exp_scale.png)
+![window k8s](img/exp_k8s_window.png)
 
-Speedup dưới tuyến tính vì: (1) 3 query cùng chia sẻ driver, có phần tuần tự (lập kế hoạch micro-batch, commit
-checkpoint/state lên MinIO, gửi ClickHouse); (2) state RocksDB và shuffle 12 partition; (3) laptop có 16 luồng
-nhưng các container khác (Kafka, MinIO, ClickHouse) dùng chung CPU. Theo định luật Amdahl, speedup 2.25 ở 4 core
-tương ứng khoảng 25% phần việc tuần tự.
+Giống trên laptop: cửa sổ trượt nhân mỗi bản ghi lên `size/slide` lần (1h/15' là 4 cửa sổ, 24h/1h là 24 cửa sổ),
+và cửa sổ dài phải giữ state lâu hơn. Cửa sổ 24h đủ mọi loại term có **state lớn gấp 17.6 lần** và ghi ra nhiều
+gấp 9.9 lần so với 15m.
 
-### E4 — Chịu lỗi: `kill -9` driver Spark giữa lúc xử lý
-| Chỉ số | Kết quả |
-|---|---|
-| Kill sau batch | 10 (đã xử lý 164 966 bản ghi), container down 5.3 s |
-| Từ lúc restart → batch đầu tiên có dữ liệu | **16.2 s** (khởi động JVM + đọc checkpoint), batch đầu là **11** (chạy lại batch đang dở) |
-| Restart → xử lý xong toàn bộ | 81 s |
-| Σ events Gold 15m so với số event hợp lệ trong Bronze | 23/11: 101 301 = 101 301 · 24/11: 112 458 = 112 458 · 25/11: 116 928 = 116 928 → **chính xác** |
+E2 cũng là phép đo cho quyết định đưa vào production ngày 08/12: cửa sổ 24h của `terms` **chỉ giữ theme**, còn
+person/org 24h được view `v_emerging_terms` cộng từ 96 cửa sổ 15m trong ClickHouse (đã kiểm tra khớp 100 %). So với
+24h đủ mọi loại term, cách này cho **state nhỏ hơn 14 lần**, **ghi ra ClickHouse ít hơn 12 lần**, và tiết kiệm
+0.6 GB RAM mỗi executor. Thời gian xử lý giảm 41 % ở lần 2 nhưng chỉ 16 % ở lần 1 (281 → 237 s): thời gian dao động
+giữa hai lần chạy, còn số dòng state và số dòng ghi ra thì giống hệt nhau.
 
-Ngữ nghĩa quan sát được: offset Kafka và state RocksDB được khôi phục từ checkpoint, batch đang dở được **chạy lại**
-(at-least-once ở sink). Các dòng ghi lặp vào ClickHouse có cùng khoá và bị ReplacingMergeTree gộp, nên kết quả
-cuối là **effectively exactly-once**: không mất, không trùng. Iceberg sink có commit theo epoch nên exactly-once thật.
+![E2 đang chạy](img/exp-k8s/e2_window_running.png)
+
+### E3 — Scale-out (cùng 530 958 bản ghi ngày 24/11, cả 3 loại; 3 aggregate × 15m; tối đa 100 000 bản ghi/batch)
+| Executor (1 core) | Đặt trên node | Thời gian (s) | Thông lượng (rec/s) | Speedup | Hiệu suất | Batch TB (s) |
+|---|---|---|---|---|---|---|
+| 1 | gdelt-3 | 188 | 2 818 | 1.00 | 100 % | 41.7 |
+| 2 | gdelt-2, gdelt-3 | 137 | 3 868 | 1.37 | 69 % | 34.8 |
+| 4 | gdelt-1, gdelt-2, gdelt-3 ×2 | 120 | 4 444 | 1.58 | 40 % | 34.5 |
+| 6 | 2 executor trên mỗi node | 115 | 4 638 | 1.65 | 27 % | 35.4 |
+
+![scale k8s](img/exp_k8s_scale.png)
+
+Speedup dưới tuyến tính và gần như dừng từ 4 executor. Theo định luật Amdahl, speedup 1.65 ở 6 executor tương ứng
+**khoảng 53 % phần việc tuần tự**. Con số này khớp cả hai điểm còn lại: dự đoán 1.31 và 1.55, đo được 1.37 và 1.58.
+Trên laptop, phần tuần tự chỉ khoảng 25 %. Thêm executor chỉ rút ngắn phần tính toán song song, còn phần tuần tự
+(driver lập kế hoạch micro-batch, commit state và checkpoint lên MinIO, 3 query dùng chung 1 driver) giữ nguyên,
+nên thời gian một batch đứng ở khoảng 35 s từ 2 executor trở lên. Từ 4 executor, các executor còn nằm chung VM với
+Kafka, MinIO và ClickHouse: CPU toàn cụm trung bình 7.3–8.4 trên 12 core.
+
+![E3 với 6 executor trải trên 3 node](img/exp-k8s/e3_scale_6_executors.png)
+
+### E4 — Chịu lỗi: kill cưỡng bức giữa lúc xử lý, rồi đối chiếu từng ngày
+Kill driver và kill executor: nạp sẵn events + GKG ngày 23–24/11, tối đa 15 000 bản ghi/batch, kill ngay sau batch 3
+(đã xử lý 119 985 bản ghi). Kill broker: kill `kafka-1`, đang làm leader của 2/6 partition topic events, trong lúc
+producer đang ghi ngày 27/11. Đối chiếu: Σ events Gold 15m so với số event hợp lệ, duy nhất của Silver production.
+
+| Sự cố | Hồi phục | Từ lúc kill → xử lý xong | Σ Gold 15m so với số event hợp lệ |
+|---|---|---|---|
+| Kill pod driver | K8s tạo pod driver mới; batch đầu tiên sau **84 s** (lập lịch pod, khởi động JVM, xin executor, đọc checkpoint) | 233 s | 23/11: 101 301 = 101 301 · 24/11: 112 458 = 112 458 |
+| Kill 1 pod executor | Executor thay thế chạy sau **26 s**; batch đầu tiên sau 56 s | 262 s | 101 301 = 101 301 · 112 458 = 112 458 |
+| Kill broker `kafka-1` | Broker sẵn sàng lại sau **73 s**; producer không có lần gửi nào thất bại (168 903 bản ghi) | — | 27/11: 88 137 = 88 137 |
+
+Cả 3 case đều **chính xác**: không có bản ghi nào bị watermark loại. Sau khi kill driver và executor, batch đang dở
+được chạy lại, nên ClickHouse nhận thêm 41 và 44 phiên bản trùng của các dòng Gold. ReplacingMergeTree gộp chúng
+lại, nên kết quả cuối không mất và không trùng (effectively exactly-once, đúng như §5). Khi kill broker, các
+partition do `kafka-1` làm leader chuyển sang broker khác (RF=3, `min.insync.replicas=2`), và producer idempotent
+gửi lại các lần ghi dở mà không tạo bản trùng.
+
+![E4 kill driver: pod driver mới đang khởi động](img/exp-k8s/e4_kill_driver.png)
+![E4 kill executor: còn exec-2, batch vẫn chạy](img/exp-k8s/e4_kill_executor.png)
+![E4 kill broker: kafka-1 Pending, producer vẫn ghi](img/exp-k8s/e4_kill_kafka_broker.png)
+
+**Bổ sung: tắt rồi bật cả 3 VM** (08/12). Lần đầu lộ ra một lỗi: k3s trên `gdelt-1` khởi động trước khi máy nhận
+tên đầy đủ, nên đăng ký thành một node mới. ClickHouse, `kafka-0` và `minio-2`, có ổ local-path gắn với tên node cũ,
+bị kẹt lại. Lỗi được sửa bằng cách ghim `node-name` trong cấu hình k3s (`docs/cluster-setup.md`). Lần thử thứ hai
+hồi phục không cần thao tác tay: cả 17 pod chạy lại sau khoảng 2.5 phút, Spark xử lý batch mới sau khoảng 5 phút,
+producer live đẩy bù đúng từ mốc đã dừng.
+
+### 6.5 Điểm nghẽn: chi phí cố định của mỗi micro-batch
+Số đo của production ngày 08/12 (bảng `stream_progress`) cho thấy thời gian một batch hầu như không phụ thuộc lượng
+dữ liệu:
+
+| Job | Batch có dữ liệu | Batch rỗng (0 bản ghi) |
+|---|---|---|
+| Gold (9 query, 2 executor) | 52–60 s | 26–38 s |
+| Silver (6 query, 2 executor) | 25–27 s | 9–14 s |
+
+Gần như toàn bộ thời gian nằm ở bước thực thi batch (`addBatch`); lập kế hoạch và ghi offset chỉ mất dưới 1 s.
+Batch rỗng vẫn tốn thời gian vì khi watermark tiến lên, Spark vẫn phải nạp và commit state của cả 12 partition để
+dọn state cũ. Các nguyên nhân, theo mức ảnh hưởng nhóm đánh giá:
+1. **State RocksDB và checkpoint nằm trên MinIO.** Mỗi batch, mỗi partition có state phải đẩy file lên object store
+   qua mạng, và object store đó lại được erasure-code trên 3 VM. Trên laptop, MinIO nằm cùng máy, batch chỉ mất
+   5–11 s.
+2. **Các query không chia sẻ công việc.** 9 query Gold đều tự đọc Kafka, tự parse JSON và tự khử trùng, rồi cùng
+   tranh 2 core: mỗi lượt có khoảng 9 × 12 task có state.
+3. **Tài nguyên nhỏ và dùng chung.** 12 vCPU chia cho Spark, Kafka, MinIO, ClickHouse và Postgres; `gdelt-1`
+   thường ở mức 70–80 % CPU.
+4. **Sink ClickHouse viết bằng Python** (JVM → Python → JSON → HTTP) tốn CPU, nhưng nhóm chưa đo riêng phần này.
+
+Đây là giới hạn chung của mô hình micro-batch: mỗi batch là một job hoàn chỉnh, đồng bộ, có chi phí cố định, nên độ
+trễ không xuống dưới thời gian một batch và phần cố định không song song hoá được (E3). Với GDELT, đánh đổi này chấp
+nhận được: nguồn chỉ cập nhật 15 phút một lần, còn đổi lại hệ thống có exactly-once đơn giản và dùng chung một
+engine cho cả batch lẫn streaming.
+
+**Hướng tối ưu (chưa thử):**
+- bật `changelogCheckpointing` của RocksDB để mỗi batch chỉ đẩy phần thay đổi;
+- giảm shuffle partition từ 12 xuống 4–6 (chỉ áp dụng được cho checkpoint mới);
+- cho Gold đọc Silver đã parse thay vì 9 query tự parse Kafka;
+- tăng trigger lên 30–60 s cho hợp với chu kỳ 15 phút của GDELT;
+- dùng executor 2 core.
+
+**So với laptop** (đo ngày 26/11 bằng `experiments/run.py`, kết quả trong `experiments/results/` và các hình
+`img/exp_*.png`): laptop đạt khoảng 14 k rec/s với 2 core và speedup 2.25 với 4 core, nhờ batch chỉ 5–11 s. Laptop
+cũng dùng trigger 5 s và watermark 30 phút, nên state nhỏ hơn. Xu hướng ở hai môi trường giống nhau: thông lượng tăng
+theo tải cho tới khi bão hoà, state tăng theo `size/slide`, speedup dưới tuyến tính, và chịu lỗi chính xác. Trên cụm,
+số tuyệt đối thấp hơn chủ yếu vì chi phí cố định mỗi batch lớn hơn khi state và checkpoint đi qua mạng.
 
 ## 7. Dashboard
 Grafana (`http://localhost:3000` trên máy dev, NodePort 30300 trên cụm), có 2 dashboard sinh từ
@@ -179,10 +258,10 @@ Grafana (`http://localhost:3000` trên máy dev, NodePort 30300 trên cụm), c�
 GDELT mới nhất và replay ở ×300; dashboard tự làm mới mỗi 10 s.
 
 ## 8. Hạn chế & hướng phát triển
-- Số liệu thí nghiệm lấy trên 1 máy. Cần chạy lại trên cụm 3 node với `EXECUTORS=1/2/4`, kill broker Kafka
-  (`kafka-1`) và 1 node MinIO để có số liệu phân tán thật.
+- Thông lượng trên cụm bị giới hạn bởi chi phí cố định mỗi micro-batch (§6.5); các hướng tối ưu ở §6.5 chưa được thử.
+  Chưa thử mất hẳn 1 node MinIO trên cụm (E4 mới kill broker Kafka, driver và executor).
 - ClickHouse, Postgres (catalog) và control-plane k3s mới có 1 bản sao.
-- Spark micro-batch có độ trễ cỡ giây. Stretch goal: so sánh với Flink, xử lý dữ liệu trễ bằng watermark dài hơn,
+- Spark micro-batch trên cụm có độ trễ 30–85 s (độ tươi Gold p95, §6). Stretch goal: so sánh với Flink, xử lý dữ liệu trễ bằng watermark dài hơn,
   gửi cảnh báo khi có burst.
 - Baseline mới tính trên 2 ngày (máy dev); trên cụm dùng 28 ngày lịch sử.
 

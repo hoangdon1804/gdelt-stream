@@ -1,0 +1,319 @@
+{
+ "run": "20261208142553",
+ "rows": [
+  {
+   "rate_target": 1000,
+   "sent": 92790,
+   "producer_failed": 0,
+   "offered_rps": 1002,
+   "processed_rps": 704,
+   "busy_seconds": 131.9,
+   "drain_after_stop_s": 51.2,
+   "batches": "20",
+   "avg_batch_ms": 22029,
+   "p95_batch_ms": 35724,
+   "max_batch_ms": "43463",
+   "max_state_rows": "93873",
+   "max_state_bytes": "398869268",
+   "dropped_by_watermark": "0",
+   "state_rows_max": "93873",
+   "kafka_lag_max": 35297,
+   "kafka_lag_end": 25976,
+   "fresh_p50_s": 32.02,
+   "fresh_p95_s": 45.28,
+   "exec_cpu_avg_cores": 1.91,
+   "exec_cpu_peak_cores": 3.5,
+   "exec_mem_peak_mib": 2046,
+   "cluster_cpu_avg_cores": 6.89,
+   "executors": 2
+  },
+  {
+   "rate_target": 2000,
+   "sent": 184922,
+   "producer_failed": 0,
+   "offered_rps": 1990,
+   "processed_rps": 1394,
+   "busy_seconds": 132.6,
+   "drain_after_stop_s": 45.2,
+   "batches": "21",
+   "avg_batch_ms": 19900,
+   "p95_batch_ms": 25127,
+   "max_batch_ms": "33543",
+   "max_state_rows": "124407",
+   "max_state_bytes": "777075792",
+   "dropped_by_watermark": "0",
+   "state_rows_max": "124407",
+   "kafka_lag_max": 65802,
+   "kafka_lag_end": 56867,
+   "fresh_p50_s": 30.78,
+   "fresh_p95_s": 40.12,
+   "exec_cpu_avg_cores": 2.08,
+   "exec_cpu_peak_cores": 2.76,
+   "exec_mem_peak_mib": 2049,
+   "cluster_cpu_avg_cores": 7.07,
+   "executors": 2
+  },
+  {
+   "rate_target": 4000,
+   "sent": 370501,
+   "producer_failed": 0,
+   "offered_rps": 3986,
+   "processed_rps": 2543,
+   "busy_seconds": 145.7,
+   "drain_after_stop_s": 63.4,
+   "batches": "13",
+   "avg_batch_ms": 30175,
+   "p95_batch_ms": 46487,
+   "max_batch_ms": "49810",
+   "max_state_rows": "305910",
+   "max_state_bytes": "638492496",
+   "dropped_by_watermark": "0",
+   "state_rows_max": "305910",
+   "kafka_lag_max": 215405,
+   "kafka_lag_end": 215405,
+   "fresh_p50_s": 57.32,
+   "fresh_p95_s": 75.7,
+   "exec_cpu_avg_cores": 2.07,
+   "exec_cpu_peak_cores": 3.33,
+   "exec_mem_peak_mib": 2033,
+   "cluster_cpu_avg_cores": 8.18,
+   "executors": 2
+  },
+  {
+   "rate_target": 8000,
+   "sent": 742547,
+   "producer_failed": 0,
+   "offered_rps": 8032,
+   "processed_rps": 5486,
+   "busy_seconds": 135.4,
+   "drain_after_stop_s": 62.6,
+   "batches": "12",
+   "avg_batch_ms": 26676,
+   "p95_batch_ms": 43189,
+   "max_batch_ms": "43811",
+   "max_state_rows": "573001",
+   "max_state_bytes": "1099489000",
+   "dropped_by_watermark": "0",
+   "state_rows_max": "573001",
+   "kafka_lag_max": 418269,
+   "kafka_lag_end": 413520,
+   "fresh_p50_s": 59.41,
+   "fresh_p95_s": 82.45,
+   "exec_cpu_avg_cores": 2.08,
+   "exec_cpu_peak_cores": 3.09,
+   "exec_mem_peak_mib": 2065,
+   "cluster_cpu_avg_cores": 7.91,
+   "executors": 2
+  }
+ ],
+ "lag_series": {
+  "e1-1000": [
+   [
+    0.0,
+    3381
+   ],
+   [
+    10.8,
+    14242
+   ],
+   [
+    24.7,
+    25556
+   ],
+   [
+    35.1,
+    34400
+   ],
+   [
+    45.2,
+    35297
+   ],
+   [
+    55.1,
+    32844
+   ],
+   [
+    72.4,
+    31847
+   ],
+   [
+    83.1,
+    25976
+   ],
+   [
+    95.8,
+    23065
+   ],
+   [
+    108.1,
+    11058
+   ],
+   [
+    117.2,
+    6868
+   ],
+   [
+    127.2,
+    14
+   ],
+   [
+    137.2,
+    0
+   ]
+  ],
+  "e1-2000": [
+   [
+    0.0,
+    16319
+   ],
+   [
+    10.9,
+    36648
+   ],
+   [
+    21.9,
+    46548
+   ],
+   [
+    32.9,
+    64201
+   ],
+   [
+    43.3,
+    54370
+   ],
+   [
+    54.2,
+    65802
+   ],
+   [
+    65.1,
+    52614
+   ],
+   [
+    76.0,
+    56867
+   ],
+   [
+    87.2,
+    50944
+   ],
+   [
+    96.9,
+    33905
+   ],
+   [
+    105.9,
+    11436
+   ],
+   [
+    115.0,
+    5331
+   ],
+   [
+    125.1,
+    0
+   ]
+  ],
+  "e1-4000": [
+   [
+    0.0,
+    21410
+   ],
+   [
+    12.8,
+    71281
+   ],
+   [
+    25.7,
+    115296
+   ],
+   [
+    38.9,
+    160796
+   ],
+   [
+    53.4,
+    215405
+   ],
+   [
+    87.6,
+    261007
+   ],
+   [
+    99.2,
+    234910
+   ],
+   [
+    114.5,
+    115724
+   ],
+   [
+    124.5,
+    115724
+   ],
+   [
+    134.0,
+    78191
+   ],
+   [
+    143.4,
+    12984
+   ]
+  ],
+  "e1-8000": [
+   [
+    0.0,
+    95318
+   ],
+   [
+    13.8,
+    207869
+   ],
+   [
+    26.7,
+    251632
+   ],
+   [
+    40.9,
+    343101
+   ],
+   [
+    53.3,
+    418269
+   ],
+   [
+    65.9,
+    413520
+   ],
+   [
+    81.5,
+    468091
+   ],
+   [
+    90.2,
+    387378
+   ],
+   [
+    99.4,
+    227536
+   ],
+   [
+    108.3,
+    227536
+   ],
+   [
+    117.1,
+    156377
+   ],
+   [
+    126.4,
+    96747
+   ],
+   [
+    135.7,
+    96747
+   ]
+  ]
+ }
+}

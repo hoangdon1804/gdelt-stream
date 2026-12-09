@@ -1,0 +1,5 @@
+avg_batch_ms,batches,busy_seconds,cluster_cpu_avg_cores,dropped_by_watermark,efficiency,exec_cpu_avg_cores,exec_cpu_peak_cores,exec_mem_peak_mib,executor_nodes,executors,input_rows,max_batch_ms,max_state_bytes,max_state_rows,p95_batch_ms,rows,rows_per_s,speedup,state_rows_max
+41725,12,188.4,3.71,0,1.0,0.83,1.09,2397,gdelt-3,1,530958,93973,3919200392,655114,85041,530958,2818,1.0,655114
+34753,11,137.3,6.16,0,0.69,1.85,2.38,2238,gdelt-2 gdelt-3,2,530958,81288,1963145952,655114,73566,530958,3868,1.37,655114
+34537,10,119.5,7.34,0,0.4,3.64,4.3,2081,gdelt-1 gdelt-2 gdelt-3 gdelt-3,4,530958,78318,1324473368,655114,76468,530958,4444,1.58,655114
+35423,9,114.5,8.35,0,0.27,4.73,6.08,2031,gdelt-1 gdelt-1 gdelt-2 gdelt-2 gdelt-3 gdelt-3,6,530958,70930,737130904,655114,68148,530958,4638,1.65,655114

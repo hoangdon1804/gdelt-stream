@@ -1,0 +1,47 @@
+{
+ "run": "20261208142553",
+ "rows": [
+  {
+   "fault": "kill driver pod (force)",
+   "victim": "exp-spark-8cbc9684-2qjtn",
+   "kill_after_batch": "3",
+   "rows_before_kill": 119985,
+   "kill_to_first_batch_s": 83.8,
+   "first_batch_after_kill": 5,
+   "replacement_executor_running_s": null,
+   "kill_to_complete_s": 233.0,
+   "max_batch_ms": "44969",
+   "p95_batch_ms": 35865,
+   "dropped_by_watermark": "0",
+   "exact": true,
+   "checks": "[{\"day\": \"2026-11-23\", \"expected\": 101301, \"gold\": 101301, \"row_versions_collapsed\": 0}, {\"day\": \"2026-11-24\", \"expected\": 112458, \"gold\": 112458, \"row_versions_collapsed\": 41}]"
+  },
+  {
+   "fault": "kill executor pod (force)",
+   "victim": "exp-spark-c6995df8d-v5ntc-exec-1",
+   "kill_after_batch": "3",
+   "rows_before_kill": 119985,
+   "kill_to_first_batch_s": 56.4,
+   "first_batch_after_kill": 5,
+   "replacement_executor_running_s": 25.5,
+   "kill_to_complete_s": 261.8,
+   "max_batch_ms": "46806",
+   "p95_batch_ms": 36764,
+   "dropped_by_watermark": "0",
+   "exact": true,
+   "checks": "[{\"day\": \"2026-11-23\", \"expected\": 101301, \"gold\": 101301, \"row_versions_collapsed\": 0}, {\"day\": \"2026-11-24\", \"expected\": 112458, \"gold\": 112458, \"row_versions_collapsed\": 44}]"
+  },
+  {
+   "fault": "kill Kafka broker kafka-1 during produce",
+   "partitions_led_by_killed_broker": 2,
+   "broker_back_ready_s": 73.1,
+   "producer_failed_deliveries": 0,
+   "records_in_kafka": 168903,
+   "max_batch_ms": "30874",
+   "p95_batch_ms": 25962,
+   "dropped_by_watermark": "0",
+   "exact": true,
+   "checks": "[{\"day\": \"2026-11-27\", \"expected\": 88137, \"gold\": 88137, \"row_versions_collapsed\": 0}]"
+  }
+ ]
+}

@@ -39,6 +39,12 @@ kubectl apply -f k8s/jobs/batch-gold.yaml && kubectl -n gdelt logs -f job/batch-
 # 8) Bật chế độ live: producer đẩy file mới từ Bronze vào Kafka, bắt đầu từ hôm nay
 kubectl -n gdelt scale deploy/gdelt-live --replicas=1
 ```
+**Trên VM cloud (GCP), ghim tên node trước khi cài k3s:**
+`echo "node-name: $(hostname -f)" | sudo tee /etc/rancher/k3s/config.yaml` (tạo thư mục trước nếu chưa có).
+Ảnh Ubuntu của GCP không có `/etc/hostname`; khi VM khởi động lại, k3s có thể chạy trước lúc máy nhận tên đầy
+đủ và đăng ký một node mới tên ngắn. Node cũ thành NotReady, các pod có ổ local-path (ClickHouse, Kafka, MinIO)
+kẹt ở Terminating. Đã xảy ra khi thử tắt/bật cụm ngày 08/12/2026.
+
 **Thứ tự 5 → 6 → 7 → 8 là bắt buộc.** Spark trên K8s đọc Kafka từ `earliest`. Nếu dữ liệu live (hôm nay) vào
 topic trước dữ liệu lịch sử, watermark (Silver 6 h, Gold 2 h) đã ở hiện tại và loại toàn bộ lịch sử replay sau
 đó (`rows_dropped_by_watermark` > 0 trong `gdelt.stream_progress`). Vì vậy `gdelt-live` mặc định `replicas: 0`;

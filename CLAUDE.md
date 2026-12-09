@@ -137,6 +137,13 @@ on K8s `scripts/clickhouse-apply-schema.sh`.
 - `stream_progress.max_offsets_behind_latest` is always 0 (reads are "all available"); use `scripts/spark-lag.py`.
   The Grafana "Kafka lag" panel is therefore meaningless.
 - Grafana pod needs `enableServiceLinks: false`: the Service `clickhouse` injects `CLICKHOUSE_PORT=tcp://…`.
+- VM stop/start: the images have no `/etc/hostname`, so k3s can start before the guest agent sets the FQDN and
+  register a new node `gdelt-1` (happened on the first test, 2026-12-08): the FQDN node goes NotReady and pods with
+  local-path PVs (clickhouse-0, kafka-0, minio-2) hang in Terminating. Fixed by `node-name: <FQDN>` in
+  `/etc/rancher/k3s/config.yaml` on all 3 VMs (+ `kubectl delete node gdelt-1`). Second test: all 17 pods Running
+  ~2.5 min after start, fresh Spark batches after ~5 min, no manual step.
+  Executor pods of the previous boot can linger as `Unknown` next to the new ones (harmless); delete only
+  `Unknown` pods named `*-exec-*`, once the cluster has settled.
 
 ### Status at handover (2026-12-08 ~21:20 VN, second session)
 - History replay 10-09 → 12-08 DONE; `gdelt-live` running since 12:46 UTC. Its first catch-up re-sent 12-07

@@ -118,8 +118,9 @@ def analytics():
             w=5, h=4, **stat, **blue)
     b.panel("stat", "Latest event time",
             "SELECT toUnixTimestamp(max(event_time)) * 1000 AS newest FROM gdelt.silver_events",
-            w=5, h=4, desc="15-minute timestamp of the newest GDELT file in the system. GDELT publishes "
-                           "every 15 minutes, so this lags the wall clock by 0–30 minutes.",
+            w=5, h=4, desc="15-minute timestamp (DATEADDED) of the newest GDELT file in the system. GDELT stamps "
+                           "each file with the end of its 15-minute slot and publishes it ~10-15 minutes "
+                           "early, so this can be up to ~15 minutes AHEAD of the wall clock.",
             options=dict(stat["options"]),
             fieldConfig={"defaults": {"unit": "dateTimeAsIso",
                                       "color": {"mode": "fixed", "fixedColor": "#5794F2"}},

@@ -1,20 +1,25 @@
-# Dựng cụm (3 node: máy của bạn, máy thứ hai, VM thuê)
+# Dựng cụm 3 node
+
+Hướng dẫn đầy đủ, từng bước, cho cụm đang chạy trên GCP nằm ở [README](../README.md#2-dựng-lại-trên-cụm-3-node-kubernetes).
+Trang này ghi các lựa chọn khác (máy cá nhân, mạng) và chi tiết từng bước.
 
 Yêu cầu: 3 node Linux (MinIO cần đúng 1 pod/node nên **bắt buộc ≥ 3 node**). Gợi ý mỗi node:
 ≥ 4 vCPU, ≥ 8 GB RAM, ≥ 120 GB đĩa trống (2 × 50 Gi MinIO + 20 Gi Kafka; node serving thêm 30 Gi ClickHouse).
 Tổng yêu cầu (request) cả hệ ≈ 6 vCPU, ~14 GB RAM khi chạy 2 app Spark × 2 executor. Đồng bộ giờ (chrony) cho
-mọi node vì latency được đo xuyên node.
+mọi node vì latency được đo xuyên node. Cụm nộp bài: 3 VM GCP e2-standard-4 (4 vCPU, 16 GB RAM, 80 GB đĩa).
 
-Mạng: 2 máy ở nhà thường nằm sau NAT, nên khuyến nghị **Tailscale** trên cả 3 node (miễn phí):
-`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`.
-Nếu cả 3 đều có IP public thì dùng `MODE=public` (mở `6443/tcp`, `51820/udp`, `10250/tcp`).
+Mạng, chọn qua biến `MODE` của `infra/install-server.sh` và `infra/join-agent.sh`:
+- `MODE=private`: các node chung một mạng riêng (VPC của cloud, LAN). Đây là cách dựng cụm trên GCP.
+- `MODE=tailscale` (mặc định): máy ở nhà nằm sau NAT, nối qua Tailscale
+  (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`).
+- `MODE=public`: cả 3 node có IP public (mở `6443/tcp`, `51820/udp`, `10250/tcp`).
 
 ```bash
-# 1) Máy của bạn (server)
-./infra/install-server.sh                         # in ra IP server + token
+# 1) Node server
+MODE=private ./infra/install-server.sh            # in ra IP server + token
 
-# 2) Máy thứ hai và VM thuê (agent)
-SERVER_IP=<ip tailscale của server> TOKEN=<token> ./infra/join-agent.sh
+# 2) Hai node còn lại (agent)
+MODE=private SERVER_IP=<ip của server> TOKEN=<token> ./infra/join-agent.sh
 
 # 3) Trên server
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
@@ -29,6 +34,10 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 # 6) Backfill lịch sử + replay. Sửa --start/--end trong 2 file trước (--end loại trừ, đặt = hôm nay).
 #    Replay theo đợt 7–14 ngày, --speedup 0: Kafka mỗi broker 20 Gi, giữ 7 ngày.
 kubectl apply -f k8s/jobs/backfill.yaml && kubectl -n gdelt logs -f job/gdelt-backfill
+# Cách đã dùng trên cụm GCP: scripts/replay-history.sh tự chia đợt 7 ngày, chờ Spark xử lý xong từng đợt,
+# dừng khi có dữ liệu bị watermark loại hoặc đĩa > 75 %, và bật producer live ở cuối (gộp bước 6 và 8):
+#   ./scripts/replay-history.sh 2026-10-09 today 7 --live
+# Hoặc làm tay từng đợt bằng Job replay:
 kubectl apply -f k8s/jobs/replay.yaml   && kubectl -n gdelt logs -f job/gdelt-replay
 kubectl -n gdelt exec kafka-0 -- df -h /var/lib/kafka/data   # kiểm tra đĩa giữa các đợt
 # đợt sau: kubectl -n gdelt delete job gdelt-replay, sửa ngày, apply lại

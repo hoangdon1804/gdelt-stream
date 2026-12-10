@@ -5,7 +5,7 @@ thay đổi đáng kể về mức độ chú ý trên tin tức toàn cầu, v�
 
 ```
 GDELT 2.0 (15-min files)
-   │  downloader (CronJob 15' / backfill Job, MD5 verify)       events · mentions · GKG
+   │  downloader (Deployment, kiểm tra mỗi phút / backfill Job, MD5 verify)   events · mentions · GKG
    ▼
 MinIO 3 node × 2 ổ, EC:3   gdelt-raw (BRONZE: zip gốc, object-lock, write-once)
    │  producer (replay theo nhóm timestamp: speedup / rate / follow live, checkpoint)
@@ -16,13 +16,13 @@ Kafka (3 broker KRaft, RF=3, min.isr=2)  gdelt.events | gdelt.mentions | gdelt.g
    │        └─ batch_gold: GOLD 15m chính xác + baseline lịch sử
    └──► ClickHouse (serving): silver_*, gold_* (15m / 1h / 24h), baseline, views
             ▼
-        Grafana / Superset dashboard, thí nghiệm, báo cáo   ◄── Phần 3
+        Grafana dashboard, thí nghiệm, báo cáo   ◄── Phần 3
 ```
 
 ## Quyết định kiến trúc (và lý do)
 | Quyết định | Lý do | Đánh đổi |
 |---|---|---|
-| k3s đa node qua Tailscale (hoặc WireGuard nếu có IP public) | Đề yêu cầu K8s; k3s nhẹ; 2 máy ở nhà thường sau NAT nên cần mạng overlay để VM thuê nối vào | Control-plane 1 node (không HA); chấp nhận được cho đồ án |
+| k3s 3 node trên 3 VM GCP (mạng VPC nội bộ); script cũng hỗ trợ Tailscale/WireGuard cho máy cá nhân sau NAT | Đề yêu cầu K8s; k3s nhẹ; 3 VM cùng cấu hình cho số đo ổn định | Control-plane, ClickHouse và Postgres mỗi thứ 1 bản (không HA); chấp nhận được cho đồ án |
 | Kafka KRaft 3 broker, RF=3, `min.insync.replicas=2` | Chịu mất 1 broker mà không mất dữ liệu; bỏ ZooKeeper | Tốn RAM; ghi `acks=all` chậm hơn |
 | Producer idempotent (`enable.idempotence`, `acks=all`) | Không trùng bản ghi khi retry | Throughput thấp hơn một chút |
 | Key = `GLOBALEVENTID` (events, mentions), `GKGRECORDID` (gkg) | Cùng sự kiện → cùng partition, hỗ trợ dedupe & thứ tự | Có thể lệch partition nếu key skew (ít xảy ra) |
@@ -32,8 +32,8 @@ Kafka (3 broker KRaft, RF=3, min.isr=2)  gdelt.events | gdelt.mentions | gdelt.g
 | Thêm GKG (chỉ giữ 10 cột) | Analytics "top emerging themes/entities" cần V1Themes/Persons/Organizations, mà bảng Events không có; GKG là nguồn dữ liệu lớn nhất (~420 MB zip/ngày) | Bỏ các cột nặng (GCAM, ảnh, XML) ở Kafka, nhưng zip gốc vẫn còn ở Bronze |
 | Replay theo nhóm timestamp | Events, mentions, GKG của cùng 15 phút đến cùng lúc → cửa sổ event-time đúng | — |
 | Checkpoint producer (`gdelt-state`) + chế độ `--follow` | Live mode: Deployment `gdelt-downloader` tải file mới mỗi phút → Deployment `gdelt-live` đẩy vào Kafka (bật sau khi replay lịch sử); restart tiếp tục từ nhóm cuối | At-least-once theo file; downstream dedupe theo key |
-| Spark Structured Streaming + Iceberg + ClickHouse | Chi tiết và lý do ở `docs/processing.md` | Latency micro-batch (giây) cao hơn Flink |
-| Replay thay cho live | Tái lập được thí nghiệm, điều khiển được tốc độ | Cũng hỗ trợ live qua CronJob `gdelt-latest` |
+| Spark Structured Streaming + Iceberg + ClickHouse | Chi tiết và lý do ở `docs/processing.md` | Độ trễ micro-batch (vài chục giây trên cụm) cao hơn Flink |
+| Replay lịch sử rồi chạy live | Replay tái lập được thí nghiệm và điều khiển được tốc độ; live đưa dữ liệu mới lên dashboard | Phải replay xong lịch sử trước khi bật live (watermark) |
 
 ## Mô hình dữ liệu ở Kafka (hợp đồng cho Phần 2)
 Message value = JSON phẳng, mọi trường là **string hoặc null** (đúng cột GDELT 2.0, xem `schema.py`), cộng:

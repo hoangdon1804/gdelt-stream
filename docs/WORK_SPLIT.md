@@ -20,8 +20,8 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
   resume từ checkpoint sau khi kill
 - [x] Rà soát (v0.2): Kafka log dir nằm trong PVC, MinIO phân tán chịu lỗi 1 node, thêm GKG (bắt buộc cho
   phân tích themes), replay xen kẽ theo timestamp, live mode, kiểm tra lỗi delivery, mật khẩu trong Secret, mạng qua Tailscale
-- [ ] **Việc cần làm trên máy thật (cần sudo/VM của bạn):** chạy `infra/*.sh`, `scripts/deploy.sh`,
-  backfill ~1–3 tháng (xem `docs/cluster-setup.md`) — mình không có quyền cài k3s/VM từ phiên này.
+- [x] Dựng cụm 3 VM trên GCP (k3s, `infra/`), triển khai bằng `scripts/deploy.sh`, backfill Bronze từ 09/10/2026
+  (hướng dẫn tái dựng: `README.md` mục 2)
 
 ## Phần 2 — Streaming + Silver/Gold + Serving (ĐÃ LÀM, chi tiết: `docs/processing.md`)
 - [x] Silver: ép kiểu, quy tắc chất lượng, dedupe theo khoá trong watermark → Iceberg `lake.silver.*` (exactly-once)
@@ -33,7 +33,7 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
 - [x] Manifest K8s: Postgres (catalog), ClickHouse, Spark driver/executor, CronJob bảo trì Iceberg, Job batch-gold
 - [x] Kiểm chứng cục bộ: unit test 4/4, đối chiếu Kafka = Silver = Σ Gold, Iceberg không trùng sau restart
 - [x] Chạy thử toàn bộ trên K8s (kind 3 node): Spark driver/executor pod, fault test kill executor, batch-gold
-- [ ] **Cần làm trên cụm thật:** backfill → replay lịch sử → `batch-gold`
+- [x] Trên cụm GCP: replay lịch sử 09/10 → 08/12 (`scripts/replay-history.sh`), `batch-gold` với baseline 28 ngày, bật live
 
 **Bàn giao cho Phần 3:** bảng/view ClickHouse (`gold_*`, `v_emerging_terms`, `v_country_bursts`,
 `v_latency_*`, `stream_progress`), các núm thí nghiệm (bảng cuối `docs/processing.md`).
@@ -46,7 +46,9 @@ Ba phần nối tiếp nhau; mỗi người nhận "đầu ra" của người tr
 - [x] Demo live: `scripts/demo-live.sh` (replay ngày mới nhất, sự kiện nổi lên xuất hiện trên dashboard)
 - [x] Thí nghiệm tự động `experiments/run.py` (throughput, window, scale, fault) + biểu đồ `experiments/plot.py`
 - [x] Báo cáo kỹ thuật `docs/report.md`
-- [ ] Trên cụm thật: chạy lại thí nghiệm với `EXECUTORS=1/2/4`, kill broker/node; slide 15–20 phút
+- [x] Thí nghiệm E1–E4 trên cụm GCP (`experiments/run_k8s.py`, executor 1/2/4/6, kill driver/executor/broker),
+  kết quả ở `docs/report.md` mục 6
+- [ ] Slide 15–20 phút
 
 ## Quy ước làm việc
 - Nhánh `main` luôn chạy được; mỗi người làm trên nhánh `p2/…`, `p3/…`, merge bằng PR.

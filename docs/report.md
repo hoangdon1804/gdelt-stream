@@ -2,6 +2,8 @@
 
 *Big Data Storage and Processing — Capstone Project 2 · Nhóm 3 người · 2026*
 
+**Mã nguồn:** https://github.com/hoangdon1804/gdelt-stream (hướng dẫn tái dựng hệ thống trong `README.md`)
+
 ## 1. Bài toán
 **Câu hỏi nghiệp vụ:** làm sao một nền tảng streaming phân tán phát hiện được các sự kiện đang nổi lên và
 những thay đổi đáng kể trong mức độ chú ý của tin tức toàn cầu, với độ trễ xử lý thấp và hành vi phục hồi đúng khi có sự cố?
@@ -17,9 +19,13 @@ Tốc độ thật khoảng 5.5 bản ghi/s, nên để có tải lớn hệ th�
 (×900 nghĩa là 15 phút tin tức trong 1 giây) hoặc với tốc độ cố định (bản ghi/s). Backfill 3 tháng khoảng 39 GB zip
 (~110 GB giải nén, ~43 triệu bản ghi).
 
+**Dữ liệu trên cụm nộp bài** (đo ngày 10/12/2026, từ 09/10/2026): Bronze 24 GiB zip (5 979 nhóm 15 phút);
+Silver khoảng 28.8 triệu bản ghi (6.3 M events, 16.6 M mentions, 5.9 M GKG); Iceberg 2.0 GiB;
+ClickHouse 5.7 GiB trên đĩa (15.5 GiB chưa nén).
+
 ## 2. Kiến trúc
 ```
-GDELT 2.0 ──downloader (CronJob 15', backfill Job; MD5)──► MinIO gdelt-raw   BRONZE (zip gốc, object lock)
+GDELT 2.0 ──downloader (mỗi phút, backfill Job; MD5)───► MinIO gdelt-raw   BRONZE (zip gốc, object lock)
                                                              │ producer (replay theo nhóm 15', checkpoint)
                                                              ▼
                                Kafka 3 broker KRaft (RF=3, min.isr=2): gdelt.events | gdelt.mentions | gdelt.gkg
@@ -35,8 +41,8 @@ GDELT 2.0 ──downloader (CronJob 15', backfill Job; MD5)──► MinIO gdelt
                                                                                      ▼
                                                                 Grafana: Analytics + Pipeline dashboards
 ```
-Triển khai: k3s trên 3 node (2 máy Linux + 1 VM thuê) nối với nhau qua Tailscale. Tất cả chạy dưới dạng pod;
-tài nguyên được khai báo trong `k8s/`.
+Triển khai: k3s trên 3 VM Google Cloud e2-standard-4 (4 vCPU, 16 GB RAM) trong cùng một mạng VPC. Tất cả chạy
+dưới dạng pod; tài nguyên được khai báo trong `k8s/`.
 
 ### Quyết định kiến trúc chính
 | Quyết định | Lý do | Đánh đổi |
@@ -44,10 +50,10 @@ tài nguyên được khai báo trong `k8s/`.
 | Kafka KRaft 3 broker, RF=3, min.isr=2, producer idempotent `acks=all` | mất 1 broker không mất dữ liệu; retry không sinh trùng | RAM; độ trễ ghi cao hơn `acks=1` |
 | MinIO phân tán 3 × 2 ổ (EC:3) | object storage S3 chịu được mất 1 node | 50% dung lượng dành cho parity |
 | Bronze bất biến (object lock GOVERNANCE) | tái xử lý, kiểm toán | tốn dung lượng |
-| Spark Structured Streaming (micro-batch) | một engine cho cả stream và batch baseline; sink Iceberg exactly-once; `dropDuplicatesWithinWatermark` | độ trễ cỡ giây (Flink thấp hơn) |
+| Spark Structured Streaming (micro-batch) | một engine cho cả stream và batch baseline; sink Iceberg exactly-once; `dropDuplicatesWithinWatermark` | độ trễ vài chục giây trên cụm (Flink thấp hơn) |
 | Iceberg + JDBC catalog (Postgres) | ACID, time travel, schema evolution, sink streaming exactly-once | phải compaction file nhỏ (CronJob) |
 | ClickHouse làm serving | OLAP cột, ingest nhanh, view có tham số, 1 pod | không replicate (đủ cho đồ án) |
-| Event time = timestamp 15' của GDELT; watermark 30' (gold) / 1h (dedupe) | GDELT publish đúng chu kỳ nên trễ hiếm | dữ liệu trễ hơn watermark bị loại (có đo) |
+| Event time = timestamp 15' của GDELT; watermark 2 h (Gold) / 6 h (dedupe ở Silver) | GDELT đôi khi công bố file trễ khoảng 1 h | state giữ lâu hơn; dữ liệu trễ hơn watermark bị loại (có đo) |
 | RocksDB state store | state cửa sổ 24h × term lên tới hàng triệu dòng | I/O checkpoint |
 | GKG chỉ đưa 10/27 cột vào Kafka | phân tích themes/entities cần đúng các cột đó; các cột nặng (GCAM, ảnh, XML) chiếm phần lớn dung lượng | muốn cột khác phải parse lại từ Bronze |
 
@@ -266,5 +272,7 @@ GDELT mới nhất và replay ở ×300; dashboard tự làm mới mỗi 10 s.
 - Baseline mới tính trên 2 ngày (máy dev); trên cụm dùng 28 ngày lịch sử.
 
 ## 9. Tái lập
-`docs/cluster-setup.md` (cụm, kind, compose) · `docs/processing.md` (xử lý) · `experiments/run.py` (thí nghiệm) ·
-`scripts/demo-live.sh` (demo).
+Toàn bộ mã nguồn, manifest và hướng dẫn dựng lại hệ thống: https://github.com/hoangdon1804/gdelt-stream.
+`README.md` gồm chạy thử trên một máy (docker compose), dựng cụm 3 node (tạo VM, cài k3s, build image, triển khai,
+nạp lịch sử, kiểm tra), chạy thí nghiệm (`experiments/run_k8s.py`) và test. Chi tiết thêm: `docs/cluster-setup.md`
+(các lựa chọn mạng, kind), `docs/processing.md` (xử lý), `docs/operations.md` (vận hành, khôi phục).

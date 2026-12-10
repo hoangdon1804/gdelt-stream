@@ -14,7 +14,9 @@
   (velocity). Với streaming, tính "dung lượng" bằng **tốc độ replay**: 1 năm export+mentions replay ở
   `--speedup 0`/`--rate 50k` tạo tải đủ để bão hòa 3 broker.
 - Kế hoạch dữ liệu: backfill 2026-09-01 → 2026-11-24 (events + mentions + GKG) làm baseline lịch sử;
-  replay 3–7 ngày gần nhất làm "stream". *Cần đo lại sau backfill và ghi vào báo cáo dữ liệu.*
+  replay 3–7 ngày gần nhất làm "stream".
+- **Thực tế trên cụm GCP** (đo 10/12/2026): Bronze từ 09/10/2026, 24 GiB zip, khoảng 28.8 triệu bản ghi Silver;
+  ClickHouse 5.7 GiB trên đĩa (15.5 GiB chưa nén), Iceberg 2.0 GiB. Kết quả thí nghiệm: `docs/report.md` mục 6.
 
 ## Thí nghiệm do Phần 1 hỗ trợ
 | Thí nghiệm | Công cụ | Ghi chú |

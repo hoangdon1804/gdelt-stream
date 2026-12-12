@@ -313,6 +313,15 @@ def ch_insert_df(df: DataFrame, table: str, chunk_rows: int = 50000) -> None:
 # --------------------------------------------------------------------------
 # Streaming progress -> ClickHouse (for throughput / latency experiments)
 # --------------------------------------------------------------------------
+def _ran_batch(p: dict) -> bool:
+    """False for the progress event of an idle trigger (no new data, no batch executed).
+
+    Spark reports idle triggers too (at most every 10 s while waiting), with the id of the batch it
+    will run next and no addBatch time. Recording one would make monitor() skip the real batch
+    that later runs under the same id, which happens in live mode between two GDELT updates."""
+    return "addBatch" in (p.get("durationMs") or {})
+
+
 def _progress_row(app: str, p: dict) -> dict:
     src = (p.get("sources") or [{}])[0]
     metrics = src.get("metrics") or {}
@@ -348,7 +357,7 @@ def monitor(spark: SparkSession, app: str, queries, interval: int = 10) -> None:
         rows = []
         for q in alive:
             for p in q.recentProgress:
-                if p["batchId"] > seen.get(p["runId"], -1):
+                if _ran_batch(p) and p["batchId"] > seen.get(p["runId"], -1):
                     seen[p["runId"]] = p["batchId"]
                     rows.append(json.dumps(_progress_row(app, p)))
         if rows:

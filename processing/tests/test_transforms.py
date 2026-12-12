@@ -79,5 +79,18 @@ class T(unittest.TestCase):
         self.assertIsNone(term_types_for("events", "24h", "theme"))
 
 
+class Progress(unittest.TestCase):
+    """Which progress events monitor() records (live mode waits ~15 min between GDELT updates)."""
+
+    def test_idle_trigger_is_not_a_batch(self):
+        idle = {"batchId": 716, "numInputRows": 0,
+                "durationMs": {"latestOffset": 9, "triggerExecution": 13}}
+        ran = {"batchId": 716, "numInputRows": 812,
+               "durationMs": {"addBatch": 12900, "latestOffset": 8, "triggerExecution": 13521}}
+        self.assertFalse(C._ran_batch(idle))
+        self.assertTrue(C._ran_batch(ran))
+        self.assertEqual(C._progress_row("silver", ran)["num_input_rows"], 812)
+
+
 if __name__ == "__main__":
     unittest.main()

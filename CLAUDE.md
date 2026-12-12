@@ -136,6 +136,9 @@ on K8s `scripts/clickhouse-apply-schema.sh`.
   for 24h person/org (verified equal): ~3.7 M state rows, ClickHouse -4 GiB.
 - `stream_progress.max_offsets_behind_latest` is always 0 (reads are "all available"); use `scripts/spark-lag.py`.
   The Grafana "Kafka lag" panel is therefore meaningless.
+- Spark also reports idle triggers (no batch ran) carrying the id of the *next* batch; `monitor()` records one row
+  per batch id, so it must skip them (`_ran_batch`: no `addBatch` time). Before the fix (2026-12-12) every live
+  data batch between two GDELT updates was lost from `stream_progress` (num_input_rows ~0 from 2026-12-10 on).
 - Grafana pod needs `enableServiceLinks: false`: the Service `clickhouse` injects `CLICKHOUSE_PORT=tcp://…`.
 - VM stop/start: the images have no `/etc/hostname`, so k3s can start before the guest agent sets the FQDN and
   register a new node `gdelt-1` (happened on the first test, 2026-12-08): the FQDN node goes NotReady and pods with
